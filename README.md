@@ -2,6 +2,18 @@
 
 GPUI pedalboard controller and composed HTTP MCP server built with [`r2r`](https://github.com/rajangdavis/r2r) (`r2r-gpui` + `r2r-rmcp` + `r2r-midir`). `app.rbst` composes `midi_rig.rbst` (`dsl: :audio`), `midi_mcp.rbst` (`dsl: :mcp`), and `macrocosm.rbst` (`dsl: :ui, crate: :gpui`) into a single Rust binary for Meris pedals, Strymon Mobius, Morningstar ML10X (v1.2.0), Morningstar MC8 Pro (v3.14.0), and NUX Loop Core Stereo.
 
+![macrocosm_gpui — BIO Dark Enzo](docs/screenshots/bio-dark-enzo.png)
+
+## Screenshots
+
+| TOKYO / LIGHT — Polymoon | ORBITAL / DARK — Mercury7 |
+| :---: | :---: |
+| ![TOKYO / LIGHT — Polymoon](docs/screenshots/tokyo-light-polymoon.png) | ![ORBITAL / DARK — Mercury7](docs/screenshots/orbital-dark-mercury7.png) |
+| **Macros — BIO / DARK** | **Main Menu → ML10X Loops — BIO / DARK** |
+| ![Macros — BIO / DARK](docs/screenshots/macros-dark.png) | ![Main Menu → ML10X Loops — BIO / DARK](docs/screenshots/menu-loops-dark.png) |
+
+To recapture all 5 Retina screenshots on macOS, run `make readme-shots` while `make run-compose` is running.
+
 ## Supported Hardware
 
 - **Meris (5 pedals):** **Enzo** (`pedals/enzo.rbst`), **Hedra** (`pedals/hedra.rbst`), **Polymoon** (`pedals/polymoon.rbst`), **Mercury7** (`pedals/mercury7.rbst`), and **Ottobit Jr** (`pedals/ottobit_jr.rbst`) — full knob/alt-knob/switch/expression UI with 39-byte SysEx preset editing and recall.
@@ -31,10 +43,11 @@ make build-compose
 # Standalone GPUI app (without MCP server)
 make run
 
-# Verification & lockfile maintenance
+# Verification, screenshots & lockfile maintenance
 make check-fast      # r2r check & --emit-only for midi_rig, macrocosm, midi_mcp, and app.rbst
 make check-compose   # Emit composed workspace + cargo test --locked
 make check-build     # Standalone GPUI emit + cargo test --locked + r2r build
+make readme-shots    # Capture macOS Retina README screenshots from a running `make run-compose` window
 make vet-lock        # Regenerate vetted/Cargo.lock
 ```
 
@@ -55,7 +68,7 @@ Example MCP client configuration:
 }
 ```
 
-## MCP Tools (26 Total)
+## MCP Tools (28 Total)
 
 ### MIDI, Meris, Morningstar & NUX Hardware Tools (12 tools)
 
@@ -74,7 +87,7 @@ All SysEx builder tools return raw SysEx hex by default (dry-run); pass a non-em
 - `mc8_push_macro` — build and persist an MC8 Pro preset plus optional Expression Preset (`exp: 1..4`) in one `connect → 06 11 → [exp 06 11] → disconnect` session
 - `nux_control` — send a NUX Loop Core Stereo MIDI CC control command (`port`, `channel` default `7`, `action` for transport/track/drum/level control, optional `value`)
 
-### Live GPUI Window Tools (14 `ui_*` tools)
+### Live GPUI Window Tools (16 `ui_*` tools)
 
 Drive the live composed GPUI window (animates controls and dispatches MIDI through the app):
 
@@ -90,12 +103,14 @@ Drive the live composed GPUI window (animates controls and dispatches MIDI throu
 - `ui_connect_midi` — connect the live GPUI window to a MIDI output port (`port`)
 - `ui_all_off` — bypass all pedals live in the GPUI window
 - `ui_set_appearance` — switch the console appearance between `"dark"` and `"light"`
+- `ui_set_console_mode` — switch the console mode between `"bio"`, `"tokyo"`, and `"orbital"`
+- `ui_set_view` — switch the active view (`target`: `"pedals"`, `"macros"`, `"menu"`, or `"presets"`, with optional `menu_tab`: `"midi"`, `"loops"`, or `"backup"`)
 - `ui_import_file` — import or restore a `macrocosm-v1` JSON bundle into the live window (`path`, `replace: false` merges by default)
 - `ui_backup_now` — save a timestamped `macrocosm-v1` JSON backup from the live window
 
 ## Console Modes, Appearances & Fonts
 
-The interface uses a monochrome FUI console shell with **BIO / TOKYO / ORBITAL** modes across **DARK / LIGHT** appearances — switchable from the left rail, **MAIN MENU → MIDI**, or the `ui_set_appearance` MCP tool. Highlights include CNC machined matte knobs, clipped left-to-right pedal tile wipes, context-aware hardware cursors, and macOS App/Window menus & shortcuts (`Cmd+M`, `Cmd+H`, `Cmd+Q`).
+The interface uses a monochrome FUI console shell with **BIO / TOKYO / ORBITAL** modes across **DARK / LIGHT** appearances — switchable from the left rail, **MAIN MENU → MIDI**, or the `ui_set_console_mode` / `ui_set_appearance` MCP tools. Highlights include CNC machined matte knobs, clipped left-to-right pedal tile wipes, context-aware hardware cursors, and macOS App/Window menus & shortcuts (`Cmd+M`, `Cmd+H`, `Cmd+Q`).
 
 Any `.ttf` or `.otf` files placed in `fonts/` (gitignored) are loaded automatically at startup; when `fonts/` is empty, the UI falls back cleanly to system fonts.
 

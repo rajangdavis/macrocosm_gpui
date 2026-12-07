@@ -378,6 +378,27 @@ mcp "macrocosm_mcp", version: "0.1.0",
     end
   end
 
+  params :UiConsoleModeParams do
+    field :mode, :string, enum: ["bio", "tokyo", "orbital"], description: "Console FUI mode ('bio', 'tokyo', or 'orbital')"
+  end
+
+  tool :ui_set_console_mode, params: :UiConsoleModeParams, description: "Switch Macrocosm GPUI console mode between bio, tokyo, and orbital" do
+    body do |mode|
+      rust(:ui_push, "console_mode\t#{mode}")
+    end
+  end
+
+  params :UiViewParams do
+    field :target, :string, enum: ["pedals", "macros", "menu", "presets"], description: "Top-level view to display ('pedals', 'macros', 'menu', or 'presets')"
+    field :menu_tab, :string, default: "", enum: ["", "midi", "loops", "backup"], description: "Optional MAIN MENU tab when target is 'menu' ('midi', 'loops', or 'backup'; empty keeps current tab)"
+  end
+
+  tool :ui_set_view, params: :UiViewParams, description: "Switch the active Macrocosm GPUI page or open the main menu / presets drawer" do
+    body do |target, menu_tab|
+      rust(:ui_push, "view\t#{target}\t#{menu_tab}")
+    end
+  end
+
   params :UiImportFileParams do
     field :path, :string, min_length: 1, description: "Path to a macrocosm-v1 JSON bundle/backup (full path, ~/..., or filename in backups/)"
     field :replace, :bool, default: false, description: "false = merge into existing library (default); true = replace presets/macros/settings"

@@ -1,6 +1,6 @@
 RUNNER_SIBLINGS = ../r2r
 
-.PHONY: r2r-bin sync-fonts check-fast check-build check-compose build-compose run run-compose serve-mcp dev vet-lock
+.PHONY: r2r-bin sync-fonts check-fast check-build check-compose build-compose run run-compose serve-mcp readme-shots dev vet-lock
 
 # Per-app vetted lock: GPUI + composed MCP + native midir crates (zero Ruby).
 VETTED := $(abspath vetted/Cargo.lock)
@@ -78,6 +78,10 @@ run-compose: sync-fonts build-compose
 
 serve-mcp: build-compose
 	$(CARGO_TARGET_DIR)/debug/macrocosm serve
+
+# Capture macOS Retina README screenshots from a running `make run-compose` window.
+readme-shots:
+	bash scripts/readme_shots.sh
 
 # Regenerate this app's vetted lock from the native composed crate.
 vet-lock: r2r-bin

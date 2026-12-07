@@ -1064,6 +1064,20 @@ ui "macrocosm" do
           all_off
         elsif op == "appearance"
           set_appearance a1
+        elsif op == "console_mode"
+          set_console_mode a1
+        elsif op == "view"
+          if a1 == "menu"
+            show_menu "menu"
+            if a2 != ""
+              set_menu_tab a2
+            end
+          elsif a1 == "presets"
+            show_menu "presets"
+          else
+            close_menu
+            show_page a1
+          end
         elsif op == "import_file"
           @backup_path = a1
           if a2 == "replace"
@@ -2096,6 +2110,29 @@ ui "macrocosm" do
     ok = ok && contrast(@accent, @panel) >= 4.5 && contrast(@on_body, @panel) >= 4.5 && contrast(@border_strong, @panel) >= 3.0
     set_appearance "light"
     ok = ok && contrast(@accent, @panel) >= 4.5 && contrast(@on_body, @panel) >= 4.5 && contrast(@border_strong, @panel) >= 3.0
+    ok
+  end
+
+  # Live MCP ui_watched dispatches console_mode and view/menu_tab transitions accurately.
+  law :ui_watched_switches_console_mode_and_views do
+    ui_watched "0"
+    ui_watched "1\nconsole_mode\ttokyo"
+    ok = @console_mode == "tokyo"
+    ui_watched "2\nconsole_mode\torbital"
+    ok = ok && @console_mode == "orbital"
+    ui_watched "3\nconsole_mode\tbio"
+    ok = ok && @console_mode == "bio"
+
+    ui_watched "4\nview\tmenu\tloops"
+    ok = ok && @menu == "menu" && @menu_tab == "loops"
+    ui_watched "5\nview\tmenu\t"
+    ok = ok && @menu == "menu" && @menu_tab == "loops"
+    ui_watched "6\nview\tpresets\t"
+    ok = ok && @menu == "presets"
+    ui_watched "7\nview\tmacros\t"
+    ok = ok && @menu == "" && @page == "macros"
+    ui_watched "8\nview\tpedals\t"
+    ok = ok && @menu == "" && @page == "pedals"
     ok
   end
 
