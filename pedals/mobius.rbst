@@ -1,0 +1,320 @@
+# Part of macrocosm.rbst: the Strymon Mobius pedal page — TYPE ENCODER (CC 19) picks the machine; Depth, Level, Param 1
+# and Param 2 under it on every
+# machine; then the machine's own controls (each one CC, its list or range in bindings/mobius.rb); the logo and Bypass
+# (CC 102) along the bottom. Every control sends its CC and keeps it in @mobius; the Mobius has no sysex here.
+
+fragment dsl: :ui do
+  # A knob for Mobius CC cc, 0 up to the CC's top (a stepped knob's 17, 18, 20 or 22 steps; 127 otherwise).
+  partial :mobius_knob do |cc, label, big: true|
+    knob value: Mobius.value(@mobius, cc), max: Mobius.top(cc), label: label, big: big, compact: window_width < 1240,
+         on_change: [:mobius_cc, cc]
+  end
+
+  # A dropdown of CC cc's list, its label above, framed in the panel's ink.
+  partial :mobius_select do |cc, label, w: 300|
+    column :items_center, :flex_none, gap: 1, w: w do
+      text label.upcase, text_size: :sm
+      select :w_full, value: Mobius.choice(@mobius, cc), options: Mobius.options(cc), on_change: [:mobius_pick, cc],
+             h: 56, px: 3, rounded: :radius, border: 2, border_color: @ink, bg: @body,
+             menu: { bg: @panel, color: @foreground, border_color: @border_strong, border: 1, rounded: :radius, item_hover: @hover_bg }
+    end
+  end
+
+  # One of a choice's pads: CC cc's `value`, chosen while the CC is at it.
+  partial :mobius_pad do |cc, label, value, wide: 0|
+    pill label: label, value: value, current: Mobius.value(@mobius, cc), wide: wide, on_change: [:mobius_cc, cc]
+  end
+
+  # A two-way choice as two pads (values 0 and 1), its label under them (used for Tap Select, Mode and Pan).
+  partial :mobius_pair do |cc, label, first, second|
+    column :items_center, :flex_none, gap: 1 do
+      row gap: 2 do
+        mobius_pad cc, first, 0, wide: 100
+        mobius_pad cc, second, 1, wide: 100
+      end
+      text label.upcase, text_size: :xs
+    end
+  end
+
+  # The narrow layout's choice: a knob turned through CC cc's list, its label naming the one it is on.
+  partial :mobius_choice do |cc, label|
+    knob value: Mobius.value(@mobius, cc), max: Mobius.top(cc), label: "#{label}\n#{Mobius.choice(@mobius, cc)}",
+         big: false, compact: true, on_change: [:mobius_cc, cc]
+  end
+
+  partial :mobius_bypass do
+    column :items_center, w: 160 do
+      toggle label: "Bypass", value: Mobius.value(@mobius, 102), compact: window_width < 1240, on_change: [:mobius_cc, 102]
+    end
+  end
+
+  # On the Mobius the top bar's PRESETS and + PRESET give way to its own presets, 0-199, picked from a dropdown (bank
+  # CC 0 and program change); framed as bar_button wide, plain narrow.
+  partial :mobius_preset_box do
+    div :flex_1, min_w: 0 do
+      if window_width >= 1240
+        select :w_full, value: "PRESET: #{@mobius_number}", options: Pedals.mobius_presets, on_change: :mobius_program,
+               h: 44, px: 3, rounded: :radius, border: 1, border_color: @border_strong, bg: @panel,
+               menu: { bg: @panel, color: @foreground, border_color: @border_strong, border: 1, rounded: :radius, item_hover: @hover_bg }
+      end
+      if window_width < 1240
+        select :w_full, value: "PRESET: #{@mobius_number}", options: Pedals.mobius_presets, on_change: :mobius_program,
+               h: 44, px: 3, rounded: :radius, border: 1, border_color: @border_strong, bg: @panel,
+               menu: { bg: @panel, color: @foreground, border_color: @border_strong, border: 1, rounded: :radius, item_hover: @hover_bg }
+      end
+    end
+  end
+
+  view :MobiusPage do
+    # Knobs without dial art (the Mobius uses plain white rings via `ring`).
+    column :w_full, :flex_1, with: { ring: @on_body, cap: @panel, accent: @accent, hairline: @border_strong, art: "", ink: @ink, paper: @paper } do
+      if window_width >= 1240
+        column :w_full, :flex_1, :justify_between, gap: 4 do
+          column :w_full, :items_center, gap: 12 do
+            mobius_select 19, "Type Encoder", w: 400
+            row :w_full, :justify_center, gap: 8 do
+              mobius_knob 18, "Depth"
+              mobius_knob 15, "Level"
+              mobius_knob 9, "Param 1"
+              mobius_knob 16, "Param 2"
+            end
+            # The selected machine's own controls.
+            column :w_full, :items_center, gap: 8 do
+              if Mobius.value(@mobius, 19) == 0
+                row gap: 2 do
+                  mobius_pad 28, "dBucket", 0, wide: 120
+                  mobius_pad 28, "Multi", 1, wide: 120
+                  mobius_pad 28, "Vibrato", 2, wide: 120
+                  mobius_pad 28, "Detune", 3, wide: 120
+                  mobius_pad 28, "Digital", 4, wide: 120
+                end
+                row :justify_center, gap: 8 do
+                  mobius_knob 29, "Mix"
+                  mobius_knob 30, "Tone"
+                end
+              end
+              if Mobius.value(@mobius, 19) == 1
+                row gap: 2 do
+                  mobius_pad 24, "Silver", 0, wide: 120
+                  mobius_pad 24, "Grey", 1, wide: 120
+                  mobius_pad 24, "Black +", 2, wide: 120
+                end
+                row gap: 2 do
+                  mobius_pad 24, "Black -", 3, wide: 120
+                  mobius_pad 24, "Zero +", 4, wide: 120
+                  mobius_pad 24, "Zero -", 5, wide: 120
+                end
+                row :justify_center, gap: 8 do
+                  mobius_knob 25, "Regen"
+                  mobius_knob 26, "Manual"
+                end
+              end
+              if Mobius.value(@mobius, 19) == 2
+                row :justify_center, gap: 8 do
+                  mobius_knob 34, "Horn Level"
+                  mobius_knob 35, "Preamp Drive"
+                  mobius_knob 36, "Slow Rotor Speed"
+                  mobius_knob 37, "Acceleration"
+                end
+                mobius_pair 39, "Tap Select", "Off", "On"
+              end
+              if Mobius.value(@mobius, 19) == 3
+                row :justify_center, gap: 8 do
+                  mobius_knob 40, "Waveshape"
+                  mobius_knob 41, "Low End"
+                  mobius_knob 42, "Headroom"
+                end
+                mobius_pair 43, "Mode", "Vibrato", "Chorus"
+              end
+              if Mobius.value(@mobius, 19) == 4
+                row :justify_center, gap: 8 do
+                  mobius_select 44, "Mode"
+                  mobius_select 46, "Wave Shape"
+                end
+                row :items_center, :justify_center, gap: 8 do
+                  mobius_knob 45, "Regen"
+                  mobius_select 47, "Spread", w: 200
+                  mobius_knob 68, "Headroom"
+                end
+              end
+              if Mobius.value(@mobius, 19) == 5
+                row :justify_center, gap: 8 do
+                  mobius_select 48, "Mode"
+                  mobius_select 49, "Wave Shape"
+                end
+                row :items_center, :justify_center, gap: 8 do
+                  mobius_select 69, "Spread", w: 200
+                  mobius_knob 50, "Resonance"
+                  mobius_knob 51, "Dry Level"
+                  mobius_knob 52, "Frequency Middle"
+                end
+              end
+              if Mobius.value(@mobius, 19) == 6
+                row :justify_center, gap: 8 do
+                  mobius_select 65, "Vowel 1"
+                  mobius_select 66, "Vowel 2"
+                end
+                row :justify_center, gap: 8 do
+                  mobius_select 115, "Spread"
+                  mobius_select 67, "Wave Shape"
+                end
+              end
+              if Mobius.value(@mobius, 19) == 7
+                mobius_select 31, "Mode"
+                mobius_pair 32, "Pan", "Off", "On"
+              end
+              if Mobius.value(@mobius, 19) == 8
+                row :w_full, :items_center, :justify_between do
+                  mobius_knob 105, "Beat 1", big: false
+                  mobius_knob 106, "Beat 2", big: false
+                  mobius_select 113, "Wave Shape", w: 260
+                  mobius_knob 107, "Beat 3", big: false
+                  mobius_knob 108, "Beat 4", big: false
+                end
+                row :w_full, :items_center, :justify_between do
+                  mobius_knob 109, "Beat 5", big: false
+                  mobius_knob 110, "Beat 6", big: false
+                  div :flex_none, w: 260 do
+                    mobius_pair 114, "Pan", "Off", "On"
+                  end
+                  mobius_knob 111, "Beat 7", big: false
+                  mobius_knob 112, "Beat 8", big: false
+                end
+              end
+              if Mobius.value(@mobius, 19) == 9
+                mobius_select 58, "Shape"
+                mobius_knob 57, "Rise Time"
+              end
+              if Mobius.value(@mobius, 19) == 10
+                mobius_select 62, "Filter", w: 400
+                row :justify_center, gap: 8 do
+                  mobius_knob 59, "Bit Depth"
+                  mobius_knob 63, "Vinyl"
+                  mobius_knob 61, "Sample Rate"
+                  mobius_knob 64, "Mix"
+                end
+              end
+              if Mobius.value(@mobius, 19) == 11
+                row :justify_center, gap: 8 do
+                  mobius_select 53, "Mode"
+                  mobius_select 56, "Wave Shape"
+                end
+                row :justify_center, gap: 8 do
+                  mobius_knob 54, "Shift"
+                  mobius_knob 55, "Mix"
+                end
+              end
+            end
+          end
+          # The logo in the middle (drawn at 75% scale), Bypass to its right; an empty cell where the Meris pages have Tap.
+          row :w_full, :items_end, :justify_center do
+            div :flex_none, w: 160
+            logo w: 261, h: 103
+            mobius_bypass
+          end
+        end
+      end
+      if window_width < 1240
+        # Narrow: TYPE ENCODER, then every control a knob on the Meris pages' grid (a choice turns through its list, its
+        # label naming the one it is on), the expression and Speed (the tempo knob) with them; Bypass at the foot.
+        column :w_full, :flex_1, :items_center, :justify_between, gap: 3 do
+          column :w_full, :items_center, gap: 3 do
+            mobius_select 19, "Type Encoder"
+            row :flex_wrap, gap: 3, w: (((window_width >= 760 ? window_width.min(872) - 40 : window_width - 8) / 116) * 116 - 12).max(104) do
+              mobius_knob 18, "Depth"
+              mobius_knob 15, "Level"
+              mobius_knob 9, "Param 1"
+              mobius_knob 16, "Param 2"
+              if Mobius.value(@mobius, 19) == 0
+                mobius_choice 28, "Mode"
+                mobius_knob 29, "Mix"
+                mobius_knob 30, "Tone"
+              end
+              if Mobius.value(@mobius, 19) == 1
+                mobius_choice 24, "Mode"
+                mobius_knob 25, "Regen"
+                mobius_knob 26, "Manual"
+              end
+              if Mobius.value(@mobius, 19) == 2
+                mobius_knob 34, "Horn Level"
+                mobius_knob 35, "Preamp Drive"
+                mobius_knob 36, "Slow Rotor Speed"
+                mobius_knob 37, "Acceleration"
+                mobius_choice 39, "Tap Select"
+              end
+              if Mobius.value(@mobius, 19) == 3
+                mobius_knob 40, "Waveshape"
+                mobius_knob 41, "Low End"
+                mobius_knob 42, "Headroom"
+                mobius_choice 43, "Mode"
+              end
+              if Mobius.value(@mobius, 19) == 4
+                mobius_choice 44, "Mode"
+                mobius_choice 46, "Wave Shape"
+                mobius_knob 45, "Regen"
+                mobius_choice 47, "Spread"
+                mobius_knob 68, "Headroom"
+              end
+              if Mobius.value(@mobius, 19) == 5
+                mobius_choice 48, "Mode"
+                mobius_choice 49, "Wave Shape"
+                mobius_choice 69, "Spread"
+                mobius_knob 50, "Resonance"
+                mobius_knob 51, "Dry Level"
+                mobius_knob 52, "Frequency Middle"
+              end
+              if Mobius.value(@mobius, 19) == 6
+                mobius_choice 65, "Vowel 1"
+                mobius_choice 66, "Vowel 2"
+                mobius_choice 115, "Spread"
+                mobius_choice 67, "Wave Shape"
+              end
+              if Mobius.value(@mobius, 19) == 7
+                mobius_choice 31, "Mode"
+                mobius_choice 32, "Pan"
+              end
+              if Mobius.value(@mobius, 19) == 8
+                mobius_choice 113, "Wave Shape"
+                mobius_knob 105, "Beat 1", big: false
+                mobius_knob 106, "Beat 2", big: false
+                mobius_knob 107, "Beat 3", big: false
+                mobius_knob 108, "Beat 4", big: false
+                mobius_knob 109, "Beat 5", big: false
+                mobius_knob 110, "Beat 6", big: false
+                mobius_knob 111, "Beat 7", big: false
+                mobius_knob 112, "Beat 8", big: false
+                mobius_choice 114, "Pan"
+              end
+              if Mobius.value(@mobius, 19) == 9
+                mobius_choice 58, "Shape"
+                mobius_knob 57, "Rise Time"
+              end
+              if Mobius.value(@mobius, 19) == 10
+                mobius_choice 62, "Filter"
+                mobius_knob 59, "Bit Depth"
+                mobius_knob 63, "Vinyl"
+                mobius_knob 61, "Sample Rate"
+                mobius_knob 64, "Mix"
+              end
+              if Mobius.value(@mobius, 19) == 11
+                mobius_choice 53, "Mode"
+                mobius_choice 56, "Wave Shape"
+                mobius_knob 54, "Shift"
+                mobius_knob 55, "Mix"
+              end
+              knob value: @expression, label: "Expression", big: false, compact: true, on_change: :set_expression
+              mobius_knob 17, "Tempo", big: false
+            end
+          end
+          row :w_full, :items_end, :justify_between do
+            div :flex_none, w: 160
+            if window_width >= 760
+              logo w: 261, h: 103
+            end
+            mobius_bypass
+          end
+        end
+      end
+    end
+  end
+end

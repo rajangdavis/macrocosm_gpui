@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" fill="none" stroke="#000000" stroke-width="1">
+  <!-- Dense multi-ring orbital radar & polar telemetry dial -->
+  <path d="M6 26V6H26M234 6H254V26M6 234V254H26M234 254H254V234" stroke-width="1.5"/>
+  <path d="M12 20V12H20M240 12H248V20M12 240V248H20M240 248H248V240" stroke-width="0.75" opacity="0.6"/>
+  <path d="M130 130L169.7 31.7A106 106 0 0 1 232.9 104.4Z" fill="#000000" stroke="none" opacity="0.14"/>
+  <path d="M130 130L83.4 204.6A88 88 0 0 1 44.6 151.3Z" fill="#000000" stroke="none" opacity="0.09"/>
+  <circle cx="130" cy="130" r="118" stroke-width="1.4"/>
+  <circle cx="130" cy="130" r="106" stroke-width="0.95" stroke-dasharray="7 4"/>
+  <circle cx="130" cy="130" r="88" stroke-width="1.15"/>
+  <circle cx="130" cy="130" r="64" stroke-width="1.1" stroke-dasharray="1.6 3.6"/>
+  <circle cx="130" cy="130" r="38" stroke-width="1.05"/>
+  <circle cx="130" cy="130" r="16" stroke-width="0.9" stroke-dasharray="3 2"/>
+  <circle cx="130" cy="130" r="3.5" fill="#000000" stroke="none"/>
+  <path d="M145.6 19.1A112 112 0 0 1 233.8 88" stroke-width="2.2"/>
+  <path d="M114.4 240.9A112 112 0 0 1 26.2 172" stroke-width="2.2"/>
+  <path d="M204.3 145.8A76 76 0 0 1 140.6 205.3" stroke-width="1.8"/>
+  <path d="M56.9 109.1A76 76 0 0 1 122.1 54.4" stroke-width="1.5"/>
+  <path d="M97.2 90.9A51 51 0 0 1 159.3 88.2" stroke-width="1.4"/>
+  <path d="M240.3 149.4L246.2 150.5M235.2 168.3L240.9 170.4M215.8 202L220.4 205.8M202 215.8L205.8 220.4M168.3 235.2L170.4 240.9M149.4 240.3L150.5 246.2M110.6 240.3L109.5 246.2M91.7 235.2L89.6 240.9M58 215.8L54.2 220.4M44.2 202L39.6 205.8M24.8 168.3L19.1 170.4M19.7 149.4L13.8 150.5M19.7 110.6L13.8 109.5M24.8 91.7L19.1 89.6M44.2 58L39.6 54.2M58 44.2L54.2 39.6M91.7 24.8L89.6 19.1M110.6 19.7L109.5 13.8M149.4 19.7L150.5 13.8M168.3 24.8L170.4 19.1M202 44.2L205.8 39.6M215.8 58L220.4 54.2M235.2 91.7L240.9 89.6M240.3 110.6L246.2 109.5" stroke-width="0.75" opacity="0.7"/>
+  <path d="M230 130L254 130M223.5 184L235.7 191M184 223.5L191 235.7M130 230L130 254M76 223.5L69 235.7M36.5 184L24.3 191M30 130L6 130M36.5 76L24.3 69M76 36.5L69 24.3M130 30L130 6M184 36.5L191 24.3M223.5 76L235.7 69" stroke-width="1.35"/>
+  <path d="M130 8V118M130 142V252M8 130H118M142 130H252" stroke-width="0.9" opacity="0.8"/>
+  <path d="M142.7 142.7L213.4 213.4M117.3 142.7L46.6 213.4M117.3 117.3L46.6 46.6M142.7 117.3L213.4 46.6" stroke-width="0.7" stroke-dasharray="4 4" opacity="0.55"/>
+  <path d="M127 108h6M127 152h6M108 127v6M152 127v6M127 98h6M127 162h6M98 127v6M162 127v6M127 88h6M127 172h6M88 127v6M172 127v6M127 78h6M127 182h6M78 127v6M182 127v6M127 68h6M127 192h6M68 127v6M192 127v6M127 58h6M127 202h6M58 127v6M202 127v6M127 48h6M127 212h6M48 127v6M212 127v6M127 38h6M127 222h6M38 127v6M222 127v6M127 28h6M127 232h6M28 127v6M232 127v6" stroke-width="0.7" opacity="0.6"/>
+  <line x1="130" y1="130" x2="232.9" y2="104.4" stroke-width="1.65"/>
+  <circle cx="232.9" cy="104.4" r="3.2" fill="#000000" stroke="none"/>
+  <ellipse cx="136" cy="124" rx="94" ry="52" transform="rotate(-24 136 124)" stroke-width="0.85" stroke-dasharray="5 3" opacity="0.65"/>
+  <ellipse cx="122" cy="138" rx="74" ry="40" transform="rotate(32 122 138)" stroke-width="0.75" opacity="0.45"/>
+  <path d="M177 78v-5h5M190 73h5v5M177 86v5h5M190 91h5v-5M77 174v-5h5M90 169h5v5M77 182v5h5M90 187h5v-5M67 80v-5h5M80 75h5v5M67 88v5h5M80 93h5v-5" stroke-width="1.25"/>
+  <path d="M181 82h10M186 77v10M81 178h10M86 173v10M71 84h10M76 79v10" stroke-width="0.7" opacity="0.7"/>
+  <path d="M186 82h.01M86 178h.01M76 84h.01" stroke-width="4.4" stroke-linecap="round"/>
+</svg>

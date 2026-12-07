@@ -1,0 +1,793 @@
+# Part of macrocosm.rbst: FUI modal dialogs over the console (MAIN MENU, PRESETS, and a macro's EDIT dialog).
+# MAIN MENU configures the MIDI output, each pedal's MIDI channel (plus MC8 Pro, ML10X, and NUX Looper),
+# ML10X loop positions, console mode / appearance / mono-color surface, and backups.
+
+fragment dsl: :ui do
+  # A box in the stage bar (MAIN MENU or PRESETS): opens dialog `target`.
+  partial :bar_button do |label, target|
+    div :flex_1, min_w: 0 do
+      row :w_full, :items_center, :justify_center, :overflow_hidden, :cursor_pointer, h: 44, px: 3, rounded: :radius,
+          border: 1, border_color: @border_strong, bg: @panel, color: @foreground, transition: 150,
+          hover: { bg: @hover_bg, border_color: @accent }, on_click: [:show_menu, target] do
+        text label, font: @font_hud, text_size: :sm
+      end
+    end
+  end
+
+  # A box in the stage bar that runs `action` immediately (MACROS, PEDALS, + PRESET, ALL OFF, PASTE, + MACRO).
+  partial :bar_action do |label, action|
+    div :flex_none do
+      row :items_center, :justify_center, :cursor_pointer, h: 44, px: 3, rounded: :radius,
+          border: 1, border_color: @border_strong, bg: @panel, color: @foreground, transition: 150,
+          hover: { bg: @hover_bg, border_color: @accent }, on_click: action do
+        text label, font: @font_hud, text_size: :sm
+      end
+    end
+  end
+
+  # A dialog's title along its top, with CLOSE at the right.
+  partial :dialog_title do |title|
+    row :w_full, :items_center, :justify_between, pb: 2, border_b: 1, border_color: @border_hairline do
+      text title, font: @font_display, text_size: :lg, weight: :bold, color: @foreground
+      row :items_center, :justify_center, :cursor_pointer, h: 36, px: 3, rounded: :radius,
+          border: 1, border_color: @border_strong, bg: @recess, color: @foreground, transition: 150,
+          hover: { bg: @hover_bg, border_color: @accent }, on_click: :close_menu do
+        text "CLOSE", font: @font_hud, text_size: :xs
+      end
+    end
+  end
+
+  # A dialog tab button: highlighted in @accent/@accent_ink when active.
+  partial :tab_box do |label, active, action|
+    row :flex_1, :items_center, :justify_center, :cursor_pointer, h: 38, px: 3, rounded: :radius,
+        border: 1, border_color: (active ? @accent : @border_strong),
+        bg: (active ? @accent : @recess), color: (active ? @accent_ink : @foreground), transition: 150,
+        hover: { bg: (active ? @accent : @hover_bg), border_color: @accent }, on_click: action do
+      text label, font: @font_hud, text_size: :xs, weight: :bold
+    end
+  end
+
+  # A pedal's MIDI channel stepper, compact for a 2-column grid in MAIN MENU.
+  partial :channel_row do |slot, label|
+    row :flex_1, :items_center, gap: 2, min_w: 240 do
+      row w: 112 do
+        text label, font: @font_hud, text_size: :xs, color: @foreground
+      end
+      row :items_center, :justify_center, :cursor_pointer, size: 36, rounded: :radius,
+          border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+          hover: { bg: @hover_bg, border_color: @accent }, on_click: [:channel_down, slot] do
+        text "-", font: @font_mono_ui, text_size: :sm
+      end
+      row :items_center, :justify_center, w: 36 do
+        text "#{Meris.byte(@channels, slot)}", font: @font_mono_ui, text_size: :sm, weight: :bold, color: @accent
+      end
+      row :items_center, :justify_center, :cursor_pointer, size: 36, rounded: :radius,
+          border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+          hover: { bg: @hover_bg, border_color: @accent }, on_click: [:channel_up, slot] do
+        text "+", font: @font_mono_ui, text_size: :sm
+      end
+    end
+  end
+
+  # Switch box for DARK / LIGHT appearance in MAIN MENU.
+  partial :appearance_box do |label, name|
+    row :items_center, :justify_center, :cursor_pointer, h: 36, px: 3, rounded: :radius,
+        border: 1, border_color: (@appearance == name ? @accent : @border_strong),
+        bg: (@appearance == name ? @accent : @recess), color: (@appearance == name ? @accent_ink : @foreground),
+        hover: { bg: (@appearance == name ? @accent : @hover_bg), border_color: @accent },
+        on_click: [:set_appearance, name] do
+      text label, font: @font_hud, text_size: :xs, weight: :bold
+    end
+  end
+
+  # Switch box for BIO / TOKYO / ORBITAL console mode in MAIN MENU.
+  partial :mode_box do |label, mode|
+    row :items_center, :justify_center, :cursor_pointer, h: 36, px: 3, rounded: :radius,
+        border: 1, border_color: (@console_mode == mode ? @accent : @border_strong),
+        bg: (@console_mode == mode ? @accent : @recess), color: (@console_mode == mode ? @accent_ink : @foreground),
+        hover: { bg: (@console_mode == mode ? @accent : @hover_bg), border_color: @accent },
+        on_click: [:set_console_mode, mode] do
+      text label, font: @font_hud, text_size: :xs, weight: :bold
+    end
+  end
+
+  # A pedal's ML10X loop assignment dropdown in MAIN MENU (stored in @ml10x_loops; slot 6 = NUX Looper).
+  partial :ml10x_loop_row do |slot, label|
+    row :flex_1, :items_center, gap: 2, min_w: 240 do
+      row w: 112 do
+        text label, font: @font_hud, text_size: :xs, color: @foreground
+      end
+      select value: Morningstar.ml10x_loop_get(@ml10x_loops, slot), options: Morningstar.ml10x_loop_options,
+             on_change: [:ml10x_loop_set, slot], w: 132, h: 38, px: 3, rounded: :radius,
+             border: 1, border_color: @border_strong, bg: @recess,
+             menu: { bg: @panel, color: @foreground, border_color: @border_strong, border: 1, rounded: :radius, item_hover: @hover_bg }
+    end
+  end
+
+  # One configured custom non-MIDI loop row in MAIN MENU -> ML10X LOOPS.
+  view :CustomLoopConfigRow, row: :custom_loop_rows do |item|
+    row :w_full, :items_center, h: 44, gap: 2, border_t: 1, border_color: @border_hairline do
+      row :flex_1, :items_center, :overflow_hidden, min_w: 0 do
+        text item.name.upcase, font: @font_hud, text_size: :xs
+      end
+      row :flex_none, :items_center, :justify_center, :cursor_pointer, size: 32, rounded: :radius,
+          border: 1, border_color: @border_strong, bg: @recess,
+          hover: { bg: @hover_bg, border_color: @accent }, on_click: [:custom_loop_step, item.name, -1] do
+        text "-", font: @font_mono_ui, text_size: :xs
+      end
+      row :flex_none, :items_center, :justify_center, w: 76 do
+        text item.loop_id, font: @font_mono_ui, text_size: :xs, color: @accent
+      end
+      row :flex_none, :items_center, :justify_center, :cursor_pointer, size: 32, rounded: :radius,
+          border: 1, border_color: @border_strong, bg: @recess,
+          hover: { bg: @hover_bg, border_color: @accent }, on_click: [:custom_loop_step, item.name, 1] do
+        text "+", font: @font_mono_ui, text_size: :xs
+      end
+      if @renaming_custom_loop == item.name
+        row :flex_none, :items_center, :justify_center, :cursor_pointer, h: 32, px: 2, rounded: :radius,
+            border: 1, border_color: @accent, bg: @accent, color: @accent_ink, on_click: :cancel_rename_custom_loop do
+          text "CANCEL", font: @font_hud, text_size: :xs, weight: :bold
+        end
+      end
+      if @renaming_custom_loop != item.name
+        row :flex_none, :items_center, :justify_center, :cursor_pointer, h: 32, px: 2, rounded: :radius,
+            border: 1, border_color: @border_strong, bg: @recess,
+            hover: { bg: @hover_bg, border_color: @accent }, on_click: [:ask_rename_custom_loop, item.name] do
+          text "RENAME", font: @font_hud, text_size: :xs
+        end
+      end
+      row :flex_none, :items_center, :justify_center, :cursor_pointer, size: 32, rounded: :radius,
+          border: 1, border_color: @signal, bg: @recess, color: @signal,
+          hover: { bg: @signal, color: @accent_ink }, on_click: [:remove_custom_loop, item.name] do
+        text "X", font: @font_hud, text_size: :xs
+      end
+    end
+  end
+
+  # One custom non-MIDI loop toggle chip inside EDIT MACRO -> PEDALS.
+  view :MacroCustomLoopChip, row: :custom_loop_rows do |item|
+    row :flex_none, :items_center, :justify_center, :cursor_pointer, px: 3, h: 38, rounded: :radius,
+        border: 1, border_color: (item.active ? @accent : @border_strong),
+        bg: (item.active ? @accent : @recess), color: (item.active ? @accent_ink : @foreground),
+        on_click: [:macro_custom_toggle, item.name] do
+      text "#{item.name.upcase} (#{item.loop_id})", font: @font_hud, text_size: :xs
+    end
+  end
+
+  # One loop toggle button inside EDIT MACRO -> ML10X (dynamically split into TIP/RING when mono loops are configured).
+  view :Ml10xLoopToggleChip, row: :ml10x_loop_buttons do |btn|
+    row :flex_none, :items_center, :justify_center, :cursor_pointer, px: 3, h: 38, rounded: :radius,
+        border: 1, border_color: (btn.in_chain ? @accent : @border_strong),
+        bg: (btn.in_chain ? @accent : @recess), color: (btn.in_chain ? @accent_ink : @foreground),
+        on_click: [:macro_chain_toggle, btn.loop_id] do
+      text btn.label, font: @font_mono_ui, text_size: :xs
+    end
+  end
+
+  # One step in the MacroDialog's interactive ML10X signal chain builder.
+  view :ChainStepChip, row: :draft_chain do |step|
+    row :flex_none, :items_center, h: 36, gap: 2 do
+      if step.id > 0
+        text "->", font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+      end
+      row :flex_none, :items_center, gap: 2, px: 2, h: 36, rounded: :radius,
+          border: 1, border_color: (step.bypassed ? @border_strong : @accent),
+          bg: (step.bypassed ? @recess : @accent), color: (step.bypassed ? @foreground : @accent_ink) do
+        text (step.bypassed ? "#{step.label} (BYP)" : step.label), font: @font_mono_ui, text_size: :xs
+        row :items_center, :justify_center, :cursor_pointer, px: 2, h: 24, rounded: :radius, border: 1,
+            border_color: (step.bypassed ? @border_strong : @accent_ink), on_click: [:macro_chain_left, step.id] do
+          text "<", font: @font_mono_ui, text_size: :xs
+        end
+        row :items_center, :justify_center, :cursor_pointer, px: 2, h: 24, rounded: :radius, border: 1,
+            border_color: (step.bypassed ? @border_strong : @accent_ink), on_click: [:macro_chain_right, step.id] do
+          text ">", font: @font_mono_ui, text_size: :xs
+        end
+        row :items_center, :justify_center, :cursor_pointer, px: 2, h: 24, rounded: :radius, border: 1,
+            border_color: (step.bypassed ? @border_strong : @accent_ink), on_click: [:macro_chain_bypass, step.id] do
+          text "BYP", font: @font_hud, text_size: :xs
+        end
+        row :items_center, :justify_center, :cursor_pointer, px: 2, h: 24, rounded: :radius, border: 1,
+            border_color: (step.bypassed ? @border_strong : @accent_ink), on_click: [:macro_chain_toggle, step.loop_id] do
+          text "X", font: @font_hud, text_size: :xs
+        end
+      end
+    end
+  end
+
+  # A dedicated MIDI channel stepper (for MC8 Pro / ML10X / NUX Looper).
+  partial :dedicated_channel_row do |label, value, down_action, up_action|
+    row :flex_1, :items_center, gap: 2, min_w: 240 do
+      row w: 112 do
+        text label, font: @font_hud, text_size: :xs, color: @foreground
+      end
+      row :items_center, :justify_center, :cursor_pointer, size: 36, rounded: :radius,
+          border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+          hover: { bg: @hover_bg, border_color: @accent }, on_click: down_action do
+        text "-", font: @font_mono_ui, text_size: :sm
+      end
+      row :items_center, :justify_center, w: 36 do
+        text "#{value}", font: @font_mono_ui, text_size: :sm, weight: :bold, color: @accent
+      end
+      row :items_center, :justify_center, :cursor_pointer, size: 36, rounded: :radius,
+          border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+          hover: { bg: @hover_bg, border_color: @accent }, on_click: up_action do
+        text "+", font: @font_mono_ui, text_size: :sm
+      end
+    end
+  end
+
+  view :MenuDialog do
+    dialog on_close: :close_menu, gap: 4, w: (window_width - 24).min(640), h: (window_height - 24).min(780), p: 8,
+           border: 2, border_color: @border_strong, rounded: :radius, bg: @panel, color: @foreground, font: @font_hud do
+      div :w_full, :flex_none do
+        dialog_title "MAIN MENU"
+      end
+      row :w_full, :flex_none, gap: 2 do
+        tab_box "MIDI", @menu_tab == "midi", [:set_menu_tab, "midi"]
+        tab_box "ML10X LOOPS", @menu_tab == "loops", [:set_menu_tab, "loops"]
+        tab_box "BACKUP", @menu_tab == "backup", [:set_menu_tab, "backup"]
+      end
+      column :w_full, :flex_1, min_h: 0, scroll: :y do
+        if @menu_tab == "midi"
+          column :w_full, :flex_none, gap: 4 do
+            text "MIDI OUTPUT", font: @font_hud, text_size: :xs, color: @muted_foreground
+            row :w_full, gap: 2 do
+              select :flex_1, bind: :port, options: Midi.outputs, on_change: :connect_to, h: 42, px: 3, rounded: :radius,
+                     border: 1, border_color: @border_strong, bg: @recess,
+                     menu: { bg: @panel, color: @foreground, border_color: @border_strong, border: 1, rounded: :radius, item_hover: @hover_bg }
+              row :flex_none, :items_center, :justify_center, :cursor_pointer, h: 42, px: 3, rounded: :radius,
+                  border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+                  hover: { bg: @hover_bg, border_color: @accent }, on_click: :resync_midi do
+                text "RESYNC", font: @font_hud, text_size: :xs
+              end
+            end
+            text @midi_status.upcase, font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+
+            text "MIDI CHANNELS", font: @font_hud, text_size: :xs, color: @muted_foreground
+            row :w_full, :flex_wrap, gap: 2 do
+              channel_row 0, "ENZO"
+              channel_row 3, "MERCURY7"
+            end
+            row :w_full, :flex_wrap, gap: 2 do
+              channel_row 1, "HEDRA"
+              channel_row 4, "OTTOBIT JR"
+            end
+            row :w_full, :flex_wrap, gap: 2 do
+              channel_row 2, "POLYMOON"
+              channel_row 5, "MOBIUS"
+            end
+            row :w_full, :flex_wrap, gap: 2, pt: 2, border_t: 1, border_color: @border_hairline do
+              dedicated_channel_row "MC8 PRO", @mc8_channel, :mc8_channel_down, :mc8_channel_up
+              dedicated_channel_row "ML10X", @ml10x_channel, :ml10x_channel_down, :ml10x_channel_up
+            end
+            row :w_full, :flex_wrap, gap: 2 do
+              dedicated_channel_row "NUX LOOPER", @nux_channel, :nux_channel_down, :nux_channel_up
+            end
+
+            column :w_full, gap: 2, pt: 2, border_t: 1, border_color: @border_hairline do
+              text "CONSOLE MODE", font: @font_hud, text_size: :xs, color: @muted_foreground
+              row :flex_wrap, gap: 2 do
+                mode_box "BIO", "bio"
+                mode_box "TOKYO", "tokyo"
+                mode_box "ORBITAL", "orbital"
+              end
+              text "APPEARANCE", font: @font_hud, text_size: :xs, color: @muted_foreground
+              row :flex_wrap, gap: 2 do
+                appearance_box "DARK", "dark"
+                appearance_box "LIGHT", "light"
+              end
+            end
+          end
+        end
+
+        if @menu_tab == "loops"
+          column :w_full, :flex_none, gap: 4 do
+            text "MIDI PEDALS — ASSIGN STEREO (A-E) OR MONO (A TIP..E RING) LOOPS", font: @font_hud, text_size: :xs, color: @muted_foreground
+            row :w_full, :flex_wrap, gap: 2 do
+              ml10x_loop_row 0, "ENZO"
+              ml10x_loop_row 3, "MERCURY7"
+            end
+            row :w_full, :flex_wrap, gap: 2 do
+              ml10x_loop_row 1, "HEDRA"
+              ml10x_loop_row 4, "OTTOBIT JR"
+            end
+            row :w_full, :flex_wrap, gap: 2 do
+              ml10x_loop_row 2, "POLYMOON"
+              ml10x_loop_row 5, "MOBIUS"
+            end
+            row :w_full, :flex_wrap, gap: 2, pt: 2, border_t: 1, border_color: @border_hairline do
+              ml10x_loop_row 6, "NUX LOOPER"
+            end
+            text "NUX LOOP CORE STEREO — E.G. E RING FOR ML10X PING-PONG / PARALLEL ROUTING", font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+
+            column :w_full, :flex_none, gap: 3, pt: 3, border_t: 1, border_color: @border_strong do
+              text "CUSTOM NON-MIDI LOOPS (DISTORTION, FUZZ, UTILITY)", font: @font_hud, text_size: :xs, color: @foreground
+              text "ADD ANALOG PEDALS WIRED TO ML10X LOOPS — TOGGLED PER MACRO VIA CHAIN OR LOOP CTRL", font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+              row :w_full, :items_center, gap: 2 do
+                div :flex_1, min_w: 0 do
+                  text_input bind: :new_custom_loop_name, placeholder: "PEDAL NAME (E.G. RAT, BIG MUFF)...",
+                             on_submit: :add_custom_loop_named, h: 40, px: 3, rounded: :radius,
+                             border: 1, border_color: @border_strong, bg: @recess
+                end
+                select value: @new_custom_loop_id, options: Morningstar.ml10x_loop_options,
+                       on_change: :set_new_custom_loop_id, w: 120, h: 40, px: 3, rounded: :radius,
+                       border: 1, border_color: @border_strong, bg: @recess,
+                       menu: { bg: @panel, color: @foreground, border_color: @border_strong, border: 1, rounded: :radius, item_hover: @hover_bg }
+                row :flex_none, :items_center, :justify_center, :cursor_pointer, h: 40, px: 3, rounded: :radius,
+                    border: 1, border_color: @accent, bg: @accent, color: @accent_ink, on_click: :add_custom_loop do
+                  text "+ ADD", font: @font_hud, text_size: :xs, weight: :bold
+                end
+              end
+              if @custom_loop_rows.size == 0
+                text "NO CUSTOM LOOPS YET — TYPE A NAME AND CLICK + ADD", font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+              end
+              if @custom_loop_rows.size > 0
+                column :w_full do
+                  @custom_loop_rows.each do |item|
+                    custom_loop_config_row item
+                  end
+                end
+              end
+              if @renaming_custom_loop != ""
+                text "RENAMING #{@renaming_custom_loop.upcase}", font: @font_hud, text_size: :xs
+                text_input placeholder: "NEW NAME, THEN ENTER", on_submit: :rename_custom_loop, h: 40, px: 3, rounded: :radius,
+                           border: 1, border_color: @border_strong, bg: @recess
+              end
+            end
+          end
+        end
+
+        if @menu_tab == "backup"
+          column :w_full, :flex_none, gap: 4 do
+            text "QUICK BACKUP & CLIPBOARD", font: @font_hud, text_size: :xs, color: @muted_foreground
+            row :w_full, :flex_wrap, gap: 2 do
+              row :flex_1, :items_center, :justify_center, :cursor_pointer, h: 40, px: 3, rounded: :radius,
+                  border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+                  hover: { bg: @hover_bg, border_color: @accent }, on_click: :backup_now do
+                text "BACKUP NOW", font: @font_hud, text_size: :xs
+              end
+              row :flex_1, :items_center, :justify_center, :cursor_pointer, h: 40, px: 3, rounded: :radius,
+                  border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+                  hover: { bg: @hover_bg, border_color: @accent }, on_click: :copy_full_backup do
+                text "COPY BACKUP", font: @font_hud, text_size: :xs
+              end
+              row :flex_1, :items_center, :justify_center, :cursor_pointer, h: 40, px: 3, rounded: :radius,
+                  border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+                  hover: { bg: @hover_bg, border_color: @accent }, on_click: :paste_library_merge do
+                text "PASTE MERGE", font: @font_hud, text_size: :xs
+              end
+            end
+
+            text "FILE IMPORT / EXPORT", font: @font_hud, text_size: :xs, color: @muted_foreground
+            select :w_full, value: (@backup_path == "" ? "PICK A BACKUP FILE..." : @backup_path),
+                   options: BackupIo.list_backups, on_change: :pick_backup,
+                   h: 42, px: 3, rounded: :radius, border: 1, border_color: @border_strong, bg: @recess,
+                   menu: { bg: @panel, color: @foreground, border_color: @border_strong, border: 1, rounded: :radius, item_hover: @hover_bg }
+            text_input bind: :backup_path, placeholder: "FILE PATH OR BACKUP NAME...", h: 42, px: 3, rounded: :radius,
+                       border: 1, border_color: @border_strong, bg: @recess
+            row :w_full, :flex_wrap, :items_center, gap: 2 do
+              row :flex_1, :items_center, :justify_center, :cursor_pointer, h: 40, px: 3, rounded: :radius,
+                  border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+                  hover: { bg: @hover_bg, border_color: @accent }, on_click: :export_backup_file do
+                text "EXPORT", font: @font_hud, text_size: :xs
+              end
+              row :flex_1, :items_center, :justify_center, :cursor_pointer, h: 40, px: 3, rounded: :radius,
+                  border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+                  hover: { bg: @hover_bg, border_color: @accent }, on_click: :import_backup_merge do
+                text "IMPORT (MERGE)", font: @font_hud, text_size: :xs
+              end
+              if !@confirm_restore
+                row :flex_1, :items_center, :justify_center, :cursor_pointer, h: 40, px: 3, rounded: :radius,
+                    border: 1, border_color: @signal, bg: @recess, color: @signal,
+                    hover: { bg: @signal, color: @accent_ink }, on_click: :ask_restore do
+                  text "RESTORE", font: @font_hud, text_size: :xs
+                end
+              end
+              if @confirm_restore
+                text "REPLACE ALL?", :flex_none, font: @font_hud, text_size: :xs, color: @signal
+                row :items_center, :justify_center, :cursor_pointer, h: 40, px: 3, rounded: :radius,
+                    border: 1, border_color: @signal, bg: @recess, color: @signal,
+                    hover: { bg: @signal, color: @accent_ink }, on_click: :import_backup_replace do
+                  text "YES", font: @font_hud, text_size: :xs, weight: :bold
+                end
+                row :items_center, :justify_center, :cursor_pointer, h: 40, px: 3, rounded: :radius,
+                    border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+                    hover: { bg: @hover_bg, border_color: @accent }, on_click: :cancel_restore do
+                  text "NO", font: @font_hud, text_size: :xs
+                end
+              end
+            end
+            if @library_status != ""
+              text @library_status.upcase, font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+            end
+          end
+        end
+      end
+    end
+  end
+
+  # A labelled numeric/letter stepper (used for MC8 Pro bank, preset, and expression slot inside MacroDialog).
+  partial :ms_step do |label, value_text, down_action, up_action|
+    row :items_center, gap: 2 do
+      row w: 96 do
+        text label, font: @font_hud, text_size: :xs, color: @foreground
+      end
+      row :items_center, :justify_center, :cursor_pointer, size: 36, rounded: :radius,
+          border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+          hover: { bg: @hover_bg, border_color: @accent }, on_click: down_action do
+        text "-", font: @font_mono_ui, text_size: :sm
+      end
+      row :items_center, :justify_center, w: 60 do
+        text value_text, font: @font_mono_ui, text_size: :sm, weight: :bold, color: @accent
+      end
+      row :items_center, :justify_center, :cursor_pointer, size: 36, rounded: :radius,
+          border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+          hover: { bg: @hover_bg, border_color: @accent }, on_click: up_action do
+        text "+", font: @font_mono_ui, text_size: :sm
+      end
+    end
+  end
+
+  # Presets dialog: scrollable virtual list + SAVE AS / PASTE / RENAME bar.
+  view :PresetsDialog do
+    dialog on_close: :close_menu, gap: 4, w: (window_width - 24).min(640), max_h: window_height - 24, p: 8,
+           border: 2, border_color: @border_strong, rounded: :radius, bg: @panel, color: @foreground, font: @font_hud do
+      div :w_full, :flex_none do
+        dialog_title "#{@pedal.upcase} PRESETS"
+      end
+      column :w_full, h: (window_height - 300).min(600).max(200), border: 1, border_color: @border_strong,
+             rounded: :radius, bg: @recess do
+        @presets.each virtual: true, scroll_to: @new_preset do |p|
+          preset_row p
+        end
+      end
+      if @library_status != ""
+        text @library_status.upcase, font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+      end
+      if @renaming == ""
+        row :w_full, gap: 2 do
+          div :flex_1, min_w: 0 do
+            text_input placeholder: "SAVE AS: TYPE A NAME, THEN ENTER", on_submit: :save_preset, h: 46, px: 3,
+                       rounded: :radius, border: 1, border_color: @border_strong, bg: @recess
+          end
+          row :flex_none, :items_center, :justify_center, :cursor_pointer, h: 46, px: 3, rounded: :radius,
+              border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+              hover: { bg: @hover_bg, border_color: @accent }, on_click: :paste_preset do
+            text "PASTE", font: @font_hud, text_size: :xs
+          end
+        end
+      end
+      if @renaming != ""
+        text "RENAMING #{@renaming.upcase}", font: @font_hud, text_size: :xs, color: @accent
+        text_input placeholder: "NEW NAME, THEN ENTER", on_submit: :rename_preset, h: 46, px: 3, rounded: :radius,
+                   border: 1, border_color: @border_strong, bg: @recess
+      end
+    end
+  end
+
+  # One preset in the list: active preset highlighted in @accent/@accent_ink.
+  view :PresetRow, row: :presets do |p|
+    row :w_full, :items_center, h: 44, px: 3, gap: 3, border_b: 1, border_color: @border_hairline,
+        bg: (p.name == @preset_status ? @accent : @recess),
+        color: (p.name == @preset_status ? @accent_ink : @foreground) do
+      row :flex_1, :items_center, :h_full, :overflow_hidden, :cursor_pointer, min_w: 0, on_click: [:recall, p.name] do
+        text p.name.upcase, font: @font_hud, text_size: :sm
+      end
+      row :flex_none, :items_center, :h_full, :cursor_pointer, on_click: [:share_preset, p.name] do
+        text "SHARE", font: @font_mono_ui, text_size: :xs
+      end
+      row :flex_none, :items_center, :h_full, :cursor_pointer, on_click: [:clone_preset, p.name] do
+        text "CLONE", font: @font_mono_ui, text_size: :xs
+      end
+      if p.mine && @confirm_delete == p.name
+        text "SURE?", :flex_none, font: @font_hud, text_size: :xs
+        row :flex_none, :items_center, :h_full, :cursor_pointer, on_click: [:delete_preset, p.name] do
+          text "YES", font: @font_hud, text_size: :xs, weight: :bold
+        end
+        row :flex_none, :items_center, :h_full, :cursor_pointer, on_click: :keep_preset do
+          text "NO", font: @font_hud, text_size: :xs
+        end
+      end
+      if p.mine && @confirm_delete != p.name && @renaming == p.name
+        text "RENAMING", :flex_none, font: @font_hud, text_size: :xs
+        row :flex_none, :items_center, :h_full, :cursor_pointer, on_click: :cancel_rename do
+          text "CANCEL", font: @font_hud, text_size: :xs
+        end
+      end
+      if p.mine && @confirm_delete != p.name && @renaming != p.name
+        row :flex_none, :items_center, :h_full, :cursor_pointer, on_click: [:ask_rename, p.name] do
+          text "RENAME", font: @font_mono_ui, text_size: :xs
+        end
+        row :flex_none, :items_center, :h_full, :cursor_pointer, on_click: [:ask_delete, p.name] do
+          text "DELETE", font: @font_mono_ui, text_size: :xs
+        end
+      end
+    end
+  end
+
+  # A pedal's tile in the EDIT MACRO dialog.
+  partial :macro_tile do |slot, art|
+    div :flex_none do
+      if Meris.byte(@channels, slot) > 0
+        div border: 1, border_color: (Macros.message(@draft_macros, @editing_macro, slot) != "" ? @accent : @border_strong),
+            rounded: :radius do
+          tile art: "art/tile_#{art}.svg", chosen: Macros.message(@draft_macros, @editing_macro, slot) != "", size: 92,
+               paper: @recess, ink: @foreground, accent: @accent, accent_ink: @accent_ink, on_change: [:macro_toggle, slot]
+        end
+      end
+    end
+  end
+
+  # A toggle box: highlighted in @accent/@accent_ink while `on`.
+  partial :toggle_box do |label, on, action|
+    row :flex_none, :items_center, :justify_center, :cursor_pointer, px: 3, h: 38, rounded: :radius,
+        border: 1, border_color: (on ? @accent : @border_strong),
+        bg: (on ? @accent : @recess), color: (on ? @accent_ink : @foreground),
+        hover: { bg: (on ? @accent : @hover_bg), border_color: @accent }, on_click: action do
+      text label, font: @font_hud, text_size: :xs, weight: :bold
+    end
+  end
+
+  # Expression CC / MIN / MAX disclosure row for a pedal inside EDIT MACRO.
+  partial :macro_expression_row do |slot, cc|
+    row :w_full, :flex_wrap, :items_center, gap: 2, py: 2 do
+      row :flex_none, w: 120 do
+        text "EXPRESSION", font: @font_hud, text_size: :xs, color: @muted_foreground
+      end
+      macro_number_box "CC", slot, 30, cc
+      macro_number_box "MIN", slot, 40, 0
+      macro_number_box "MAX", slot, 50, 127
+    end
+  end
+
+  partial :macro_number_box do |label, slot, offset, default|
+    row :flex_none, :items_center, gap: 2 do
+      text label, font: @font_hud, text_size: :xs, color: @muted_foreground
+      select value: "#{Macros.setting(@draft_macros, @editing_macro, slot + offset, default)}", options: Macros.values,
+             on_change: [:macro_number, slot, offset], w: 96, h: 38, px: 3, rounded: :radius,
+             border: 1, border_color: @border_strong, bg: @recess,
+             menu: { bg: @panel, color: @foreground, border_color: @border_strong, border: 1, rounded: :radius, item_hover: @hover_bg }
+    end
+  end
+
+  # A Meris pedal's section, while it is in the macro: one compact row per pedal; click RANGE to expand CC/MIN/MAX.
+  partial :macro_pedal_row do |slot, label, exp, tempo|
+    div :w_full do
+      if Meris.byte(@channels, slot) > 0 && Macros.message(@draft_macros, @editing_macro, slot) != ""
+        row :w_full, :flex_wrap, :items_center, gap: 2, py: 2, border_t: 1, border_color: @border_hairline do
+          row :flex_none, w: 112 do
+            text label, font: @font_hud, text_size: :xs
+          end
+          select :flex_1, value: (Pedals.name_for(@user_presets, slot, Macros.message(@draft_macros, @editing_macro, slot)) == "" ? "EDITED" :
+                         Pedals.name_for(@user_presets, slot, Macros.message(@draft_macros, @editing_macro, slot))),
+                 options: Pedals.all_names(@user_presets, slot), on_change: [:macro_preset, slot], max_w: 280,
+                 min_w: 150, h: 38, px: 3, rounded: :radius, border: 1, border_color: @border_strong, bg: @recess,
+                 menu: { bg: @panel, color: @foreground, border_color: @border_strong, border: 1, rounded: :radius, item_hover: @hover_bg }
+          toggle_box "EXP", Macros.message(@draft_macros, @editing_macro, exp) == "", [:macro_flag, exp]
+          if Macros.message(@draft_macros, @editing_macro, exp) == ""
+            toggle_box "RANGE", @macro_exp_slot == slot, [:toggle_macro_exp_cfg, slot]
+          end
+          toggle_box "TEMPO", Macros.message(@draft_macros, @editing_macro, tempo) == "", [:macro_flag, tempo]
+        end
+      end
+      if Meris.byte(@channels, slot) > 0 && Macros.message(@draft_macros, @editing_macro, slot) != "" &&
+         Macros.message(@draft_macros, @editing_macro, exp) == "" && @macro_exp_slot == slot
+        macro_expression_row slot, 4
+      end
+    end
+  end
+
+  view :MacroDialog do
+    dialog on_close: :close_menu, gap: 4, w: (window_width - 24).min(740), h: (window_height - 24).min(720), p: 8,
+           border: 2, border_color: @border_strong, rounded: :radius, bg: @panel, color: @foreground, font: @font_hud do
+      div :w_full, :flex_none do
+        dialog_title "EDIT MACRO"
+      end
+      row :w_full, :flex_none, :items_center, gap: 2 do
+        text "NAME", :flex_none, font: @font_hud, text_size: :xs, color: @muted_foreground
+        div :flex_1, min_w: 0 do
+          text_input bind: :draft_name, h: 42, px: 3, rounded: :radius, border: 1, border_color: @border_strong, bg: @recess
+        end
+      end
+      row :w_full, :flex_none, gap: 2 do
+        tab_box "PEDALS", @macro_tab == "pedals", [:set_macro_tab, "pedals"]
+        tab_box "MC8 PRO (#{Macros.setting(@draft_macros, @editing_macro, 60, 1)}#{Morningstar.preset_letter(Macros.setting(@draft_macros, @editing_macro, 61, 0))})",
+                @macro_tab == "mc8", [:set_macro_tab, "mc8"]
+        tab_box (Macros.message(@draft_macros, @editing_macro, 63) == "1" ? "ML10X (ON)" : "ML10X"),
+                @macro_tab == "ml10x", [:set_macro_tab, "ml10x"]
+      end
+
+      column :w_full, :flex_1, min_h: 0, scroll: :y do
+        if @macro_tab == "pedals"
+          column :w_full, :flex_none, gap: 4 do
+            row :w_full, :flex_wrap, :justify_between, gap: 2 do
+              macro_tile 1, "hedra"
+              macro_tile 0, "enzo"
+              macro_tile 2, "polymoon"
+              macro_tile 3, "mercury7"
+              macro_tile 4, "ottobit_jr"
+              div :flex_none do
+                if Meris.byte(@channels, 5) > 0
+                  div border: 1, border_color: (Macros.number(@draft_macros, @editing_macro, 5) >= 0 ? @accent : @border_strong),
+                      rounded: :radius do
+                    tile art: "art/tile_mobius.svg", chosen: Macros.number(@draft_macros, @editing_macro, 5) >= 0, size: 92,
+                         paper: @recess, ink: @foreground, accent: @accent, accent_ink: @accent_ink, on_change: :mobius_toggle
+                  end
+                end
+              end
+            end
+            column :w_full do
+              macro_pedal_row 1, "HEDRA", 11, 21
+              macro_pedal_row 0, "ENZO", 10, 20
+              macro_pedal_row 2, "POLYMOON", 12, 22
+              macro_pedal_row 3, "MERCURY7", 13, 23
+              macro_pedal_row 4, "OTTOBIT JR", 14, 24
+              div :w_full do
+                if Meris.byte(@channels, 5) > 0 && Macros.number(@draft_macros, @editing_macro, 5) >= 0
+                  row :w_full, :flex_wrap, :items_center, gap: 2, py: 2, border_t: 1, border_color: @border_hairline do
+                    row :flex_none, w: 112 do
+                      text "MOBIUS", font: @font_hud, text_size: :xs
+                    end
+                    select :flex_1, value: "#{Macros.number(@draft_macros, @editing_macro, 5)}",
+                           options: Pedals.mobius_presets, on_change: :mobius_preset, max_w: 280, min_w: 150, h: 38, px: 3,
+                           rounded: :radius, border: 1, border_color: @border_strong, bg: @recess,
+                           menu: { bg: @panel, color: @foreground, border_color: @border_strong, border: 1, rounded: :radius, item_hover: @hover_bg }
+                    toggle_box "EXP", Macros.message(@draft_macros, @editing_macro, 15) == "", [:macro_flag, 15]
+                    if Macros.message(@draft_macros, @editing_macro, 15) == ""
+                      toggle_box "RANGE", @macro_exp_slot == 5, [:toggle_macro_exp_cfg, 5]
+                    end
+                  end
+                end
+                if Meris.byte(@channels, 5) > 0 && Macros.number(@draft_macros, @editing_macro, 5) >= 0 &&
+                   Macros.message(@draft_macros, @editing_macro, 15) == "" && @macro_exp_slot == 5
+                  macro_expression_row 5, 100
+                end
+              end
+            end
+            if @custom_loop_rows.size > 0
+              column :w_full, :flex_none, gap: 2, pt: 3, border_t: 1, border_color: @border_strong do
+                text "CUSTOM LOOPS (NON-MIDI)", font: @font_hud, text_size: :xs
+                row :w_full, :flex_wrap, gap: 2 do
+                  @custom_loop_rows.each do |item|
+                    macro_custom_loop_chip item
+                  end
+                end
+                text "SWITCHED VIA ML10X CHAIN (WHEN EMBEDDED) OR LOOP CTRL (WHEN OFF)", font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+              end
+            end
+          end
+        end
+
+        if @macro_tab == "mc8"
+          column :w_full, :flex_none, gap: 4 do
+            text "PORT: #{@port == "" ? "NONE (SET IN MAIN MENU)" : @port.upcase}  ·  MC8 CH #{@mc8_channel}  ·  ML10X CH #{@ml10x_channel}#{@nux_channel > 0 ? "  ·  NUX CH #{@nux_channel}" : ""}",
+                 font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+            row :w_full, :items_center, px: 3, py: 2, rounded: :radius, border: 1,
+                border_color: (Morningstar.mc8_draft_over_limit(@draft_macros, @editing_macro, @channels, @ml10x_channel, @custom_loops, @draft_ml10x_edges, @draft_ml10x_name) ? @signal : @border_strong),
+                bg: (Morningstar.mc8_draft_over_limit(@draft_macros, @editing_macro, @channels, @ml10x_channel, @custom_loops, @draft_ml10x_edges, @draft_ml10x_name) ? @signal : @recess),
+                color: (Morningstar.mc8_draft_over_limit(@draft_macros, @editing_macro, @channels, @ml10x_channel, @custom_loops, @draft_ml10x_edges, @draft_ml10x_name) ? @accent_ink : @foreground) do
+              text Morningstar.mc8_draft_slot_summary(@draft_macros, @editing_macro, @channels, @ml10x_channel, @custom_loops, @draft_ml10x_edges, @draft_ml10x_name),
+                   font: @font_mono_ui, text_size: :xs
+            end
+            row :w_full, :flex_wrap, gap: 5 do
+              ms_step "BANK", "#{Macros.setting(@draft_macros, @editing_macro, 60, 1)}", :macro_mc8_bank_down, :macro_mc8_bank_up
+              ms_step "PRESET", Morningstar.preset_letter(Macros.setting(@draft_macros, @editing_macro, 61, 0)),
+                      :macro_mc8_preset_down, :macro_mc8_preset_up
+            end
+            row :w_full, :flex_wrap, gap: 5 do
+              ms_step "EXP SLOT",
+                      (Macros.setting(@draft_macros, @editing_macro, 62, 0) == 0 ? "OFF" : "#{Macros.setting(@draft_macros, @editing_macro, 62, 0)}"),
+                      :macro_mc8_exp_down, :macro_mc8_exp_up
+              ms_step "ML10X PC",
+                      (Macros.number(@draft_macros, @editing_macro, 67) < 0 ? "OFF" : "#{Macros.number(@draft_macros, @editing_macro, 67)}"),
+                      :macro_ml10x_pc_down, :macro_ml10x_pc_up
+            end
+          end
+        end
+
+        if @macro_tab == "ml10x"
+          column :w_full, :flex_none, gap: 4 do
+            row :w_full, :flex_wrap, gap: 2 do
+              toggle_box (Macros.message(@draft_macros, @editing_macro, 63) == "1" ? "EMBED IN MC8: ON" : "EMBED IN MC8: OFF"),
+                         Macros.message(@draft_macros, @editing_macro, 63) == "1", [:macro_flag, 63]
+              toggle_box "SIMPLE (RAM)", Macros.message(@draft_macros, @editing_macro, 64) != "advanced",
+                         [:macro_ml10x_mode, "simple"]
+              toggle_box "ADVANCED (SAVE)", Macros.message(@draft_macros, @editing_macro, 64) == "advanced",
+                         [:macro_ml10x_mode, "advanced"]
+            end
+            row :w_full, :flex_wrap, gap: 2 do
+              @ml10x_loop_buttons.each do |btn|
+                ml10x_loop_toggle_chip btn
+              end
+            end
+            if @draft_chain.size > 0
+              row :w_full, :flex_wrap, :items_center, gap: 2, p: 2, rounded: :radius, border: 1,
+                  border_color: @border_strong, bg: @recess do
+                text "IN ->", font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+                @draft_chain.each do |step|
+                  chain_step_chip step
+                end
+                text "-> OUT", font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+              end
+            end
+            if @draft_chain.size == 0 && @draft_ml10x_edges == ""
+              text "EMPTY CHAIN — CLICK LOOPS ABOVE OR FROM PEDALS", font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+            end
+            row :w_full, :flex_wrap, gap: 2 do
+              row :flex_none, :items_center, :justify_center, :cursor_pointer, px: 3, h: 38, rounded: :radius,
+                  border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+                  hover: { bg: @hover_bg, border_color: @accent }, on_click: :macro_chain_from_pedals do
+                text "FROM PEDALS", font: @font_hud, text_size: :xs
+              end
+              row :flex_none, :items_center, :justify_center, :cursor_pointer, px: 3, h: 38, rounded: :radius,
+                  border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+                  hover: { bg: @hover_bg, border_color: @accent }, on_click: :macro_chain_parallel do
+                text "PARALLEL", font: @font_hud, text_size: :xs
+              end
+              row :flex_none, :items_center, :justify_center, :cursor_pointer, px: 3, h: 38, rounded: :radius,
+                  border: 1, border_color: @signal, bg: @recess, color: @signal,
+                  hover: { bg: @signal, color: @accent_ink }, on_click: :macro_chain_clear do
+                text "CLEAR", font: @font_hud, text_size: :xs
+              end
+              toggle_box "RAW EDGES", @macro_raw_edges || (@draft_chain.size == 0 && @draft_ml10x_edges != ""), :toggle_macro_raw_edges
+            end
+            if @macro_raw_edges || (@draft_chain.size == 0 && @draft_ml10x_edges != "")
+              column :w_full, gap: 2, p: 3, rounded: :radius, border: 1, border_color: @border_strong, bg: @recess do
+                row :w_full, :items_center, :justify_between do
+                  text "EDGES (E.G. input_tip>a_tip, a_tip>output_tip)", font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+                  row :flex_none, :items_center, :justify_center, :cursor_pointer, px: 2, h: 28, rounded: :radius,
+                      border: 1, border_color: @border_strong, bg: @panel, color: @foreground,
+                      hover: { bg: @hover_bg, border_color: @accent }, on_click: :sync_draft_chain do
+                    text "SYNC", font: @font_hud, text_size: :xs
+                  end
+                end
+                text_input bind: :draft_ml10x_edges, h: 40, px: 3, rounded: :radius, border: 1, border_color: @border_strong, bg: @panel
+                text "ML10X NAME (MAX 12 CHARS, BLANK = MACRO NAME)", font: @font_hud, text_size: :xs, color: @muted_foreground
+                text_input bind: :draft_ml10x_name, h: 40, px: 3, rounded: :radius, border: 1, border_color: @border_strong, bg: @panel
+              end
+            end
+            if Macros.message(@draft_macros, @editing_macro, 64) != "advanced"
+              row :w_full, gap: 2 do
+                row :flex_1, :items_center, :justify_center, :cursor_pointer, h: 40, px: 3, rounded: :radius,
+                    border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+                    hover: { bg: @hover_bg, border_color: @accent }, on_click: [:macro_ml10x_send, false] do
+                  text "SEND LIVE (RAM)", font: @font_hud, text_size: :xs
+                end
+                row :flex_1, :items_center, :justify_center, :cursor_pointer, h: 40, px: 3, rounded: :radius,
+                    border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+                    hover: { bg: @hover_bg, border_color: @accent }, on_click: [:macro_ml10x_send, true] do
+                  text "SAVE SLOT (FLASH)", font: @font_hud, text_size: :xs
+                end
+              end
+            end
+            if Macros.message(@draft_macros, @editing_macro, 64) == "advanced"
+              column :w_full, gap: 2 do
+                row :w_full, :items_center, :justify_center, :cursor_pointer, h: 40, px: 3, rounded: :radius,
+                    border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+                    hover: { bg: @hover_bg, border_color: @accent }, on_click: [:macro_ml10x_send, true] do
+                  text "SAVE ADVANCED SLOT (06 02 7F)", font: @font_hud, text_size: :xs
+                end
+                text "ADVANCED IGNORES RAM-ONLY; SET ML10X PC ON MC8 PRO TAB TO TARGET A SLOT", font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+              end
+            end
+          end
+        end
+      end
+
+      if @ms_status != ""
+        text @ms_status.upcase, :flex_none, font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+      end
+      row :w_full, :flex_none, :items_center, :justify_between, pt: 3, border_t: 1, border_color: @border_hairline do
+        row :items_center, :justify_center, :cursor_pointer, h: 44, px: 4, rounded: :radius,
+            border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+            hover: { bg: @hover_bg, border_color: @accent }, on_click: [:share_macro, @editing_macro] do
+          text "SHARE", font: @font_hud, text_size: :xs
+        end
+        row :items_center, :justify_center, :cursor_pointer, w: 160, h: 44, rounded: :radius,
+            border: 1, border_color: @accent, bg: @accent, color: @accent_ink, on_click: :save_macro do
+          text "SAVE", font: @font_display, text_size: :sm, weight: :bold
+        end
+      end
+    end
+  end
+end

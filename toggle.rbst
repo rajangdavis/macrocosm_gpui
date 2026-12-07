@@ -1,0 +1,86 @@
+fragment dsl: :ui do
+  # Part of macrocosm.rbst: an on/off switch made of two pads — ON and OFF side by side, with the label under
+  # them (or above them when `label_top: true`). A pedal reads 64-127 as On and 0-63 as Off; the pad pressed is the choice (127 or 0). The chosen pad is filled
+  # with the panel's `ink` and lettered in its `paper`; the other is the reverse; both have a 3px `ink` border.
+  component :Toggle do
+    prop :label, :string
+    prop :value, :i64
+    prop :ink, :i64
+    prop :paper, :i64
+    # The narrow layout's switch: its label wraps under the pads, no wider than them, so switches side by side keep apart.
+    prop :compact, :bool, default: false
+    # Optional top label placement for stacked switches (e.g. Polymoon Half Speed above Flanger Feedback).
+    prop :label_top, :bool, default: false
+    emits :i64
+
+
+    # Where each pad was last pressed, in the pad (its ripple's centre; its middle until then).
+    state :on_x, :i64, default: 30
+    state :on_y, :i64, default: 30
+    state :off_x, :i64, default: 30
+    state :off_y, :i64, default: 30
+
+    on_mouse_down do |x, y|
+      if x - left(:pads) < width(:pads) / 2.0
+        @on_x = (x - left(:pads)).round
+        @on_y = (y - top(:pads)).round
+        emit 127
+      else
+        @off_x = (x - left(:pads) - 63.0).round
+        @off_y = (y - top(:pads)).round
+        emit 0
+      end
+    end
+
+    # The hover tint, as Pill's.
+    computed :tint, :i64 do
+      ((paper / 65536 % 256 * 4 + ink / 65536 % 256) / 5) * 65536 + ((paper / 256 % 256 * 4 + ink / 256 % 256) / 5) * 256 +
+        (paper % 256 * 4 + ink % 256) / 5
+    end
+    # Each pad's ripple, as Pill's: an `ink` disc spreading from where it was pressed while it is the choice.
+    computed :on_r, :i64 do
+      value >= 64 ? 130 : 0
+    end
+    computed :off_r, :i64 do
+      value <= 63 ? 130 : 0
+    end
+
+    # The two pads make a 132x60 box (60 + 12 + 60), and the label sits under them (or above when `label_top: true`)
+    # on a 252-wide strip centred on it, as a knob's does: the switch is 132 wide wherever it is, and a long label runs
+    # past its sides rather than wrap.
+    div :relative, w: 132, h: (compact ? 100 : 80) do
+      # Crisp 2px beveled hardware pads with clean hairline framing and smooth ripple fill.
+      div :absolute, left: 0, top: (label_top ? (compact ? 36 : 20) : 0), w: 132 do
+        row :cursor_pointer, ref: :pads, gap: 3 do
+          div :relative do
+            column :relative, :overflow_hidden, :items_center, :justify_center, w: 60, h: 60, rounded: :radius, border: 2,
+                   border_color: ink, bg: paper, color: (value >= 64 ? paper : ink), transition: 150, hover: { bg: tint } do
+              div :absolute, left: @on_x - on_r, top: @on_y - on_r, size: on_r * 2, rounded: :full, bg: ink,
+                  transition: { ms: 260, ease: :ease_out }
+              text "ON", text_size: :sm
+            end
+          end
+          div :relative do
+            column :relative, :overflow_hidden, :items_center, :justify_center, w: 60, h: 60, rounded: :radius, border: 2,
+                   border_color: ink, bg: paper, color: (value <= 63 ? paper : ink), transition: 150, hover: { bg: tint } do
+              div :absolute, left: @off_x - off_r, top: @off_y - off_r, size: off_r * 2, rounded: :full, bg: ink,
+                  transition: { ms: 260, ease: :ease_out }
+              text "OFF", text_size: :sm
+            end
+          end
+        end
+      end
+      if compact
+        row :absolute, :justify_center, left: 0, top: (label_top ? 0 : 64), w: 132 do
+          text label.upcase, :text_center, text_size: :xs, min_w: 0
+        end
+      end
+      if !compact
+        row :absolute, :justify_center, left: -60, top: (label_top ? 0 : 64), w: 252 do
+          text label.upcase, text_size: :xs
+        end
+      end
+
+    end
+  end
+end

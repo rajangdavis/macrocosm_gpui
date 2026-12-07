@@ -1,0 +1,461 @@
+# typed: true
+# Composed MCP server for Macrocosm: loosely coupled MIDI, Meris, Morningstar ML10X, and MC8 Pro tools.
+# All device builders return raw SysEx hex by default (dry-run); pass a non-empty `port` to send live.
+mcp "macrocosm_mcp", version: "0.1.0",
+    instructions: "MIDI, Meris, Morningstar ML10X, and MC8 Pro preset tools. Builders return SysEx hex; pass `port` to send live." do
+  rust_file "bindings/morningstar.rs", as: :morningstar_rt
+  rust_file "bindings/meris.rs", as: :meris_rt
+  rust_file "bindings/ui_bridge.rs", as: :ui_bridge
+
+  rust_fn :ui_push, from: :ui_bridge, args: [:string], returns: :string
+  rust_fn :ui_watch, from: :ui_bridge, args: [:i64], returns: :string, async: true
+
+  rust_fn :list_outputs, from: "crate::midi_rig::runtime", args: [], returns: :string
+  rust_fn :send_cc, from: "crate::midi_rig::runtime", args: [:string, :i64, :i64, :i64], returns: :string
+  rust_fn :send_pc, from: "crate::midi_rig::runtime", args: [:string, :i64, :i64], returns: :string
+  rust_fn :send_sysex, from: "crate::midi_rig::runtime", args: [:string, :string], returns: :string
+  rust_fn :send_session, from: "crate::midi_rig::runtime", args: [:string, :string, :i64], returns: :string
+
+  rust_fn :ml10x_simple, from: :morningstar_rt, args: [:string, :string, :bool], returns: :string
+  rust_fn :ml10x_advanced, from: :morningstar_rt, args: [:string, :string, :bool], returns: :string
+  rust_fn :ml10x_ctrl, from: :morningstar_rt, args: [:string, :string, :i64], returns: :string
+  rust_fn :ml10x_select, from: :morningstar_rt, args: [:i64, :i64], returns: :string
+  rust_fn :mc8_connect, from: :morningstar_rt, args: [], returns: :string
+  rust_fn :mc8_disconnect, from: :morningstar_rt, args: [], returns: :string
+  rust_fn :mc8_preset_write, from: :morningstar_rt, args: [:i64, :i64, :string, :string], returns: :string
+  rust_fn :mc8_exp_write, from: :morningstar_rt, args: [:i64, :i64, :string], returns: :string
+
+  rust_fn :put, from: :meris_rt, args: [:string, :i64, :i64], returns: :string
+
+  params :EmptyParams do
+  end
+
+  tool :midi_outputs, params: :EmptyParams, description: "List available MIDI output ports on this machine", read_only: true do
+    body do
+      rust(:list_outputs)
+    end
+  end
+
+  params :SendCcParams do
+    field :port, :string, description: "MIDI output port name or substring", min_length: 1
+    field :channel, :i64, description: "MIDI channel (1..16)", min: 1, max: 16
+    field :cc, :i64, description: "Control Change number (0..127)", min: 0, max: 127
+    field :value, :i64, description: "Control Change value (0..127)", min: 0, max: 127
+  end
+
+  tool :midi_send_cc, params: :SendCcParams, description: "Send a MIDI Control Change message" do
+    body do |port, channel, cc, value|
+      out = rust(:send_cc, port, channel, cc, value)
+      raise(out) if out.start_with?("error:")
+      out
+    end
+  end
+
+  params :SendPcParams do
+    field :port, :string, description: "MIDI output port name or substring", min_length: 1
+    field :channel, :i64, description: "MIDI channel (1..16)", min: 1, max: 16
+    field :program, :i64, description: "Program number (0..127)", min: 0, max: 127
+  end
+
+  tool :midi_send_pc, params: :SendPcParams, description: "Send a MIDI Program Change message" do
+    body do |port, channel, program|
+      out = rust(:send_pc, port, channel, program)
+      raise(out) if out.start_with?("error:")
+      out
+    end
+  end
+
+  params :SendSysexParams do
+    field :port, :string, description: "MIDI output port name or substring", min_length: 1
+    field :hex, :string, description: "Raw SysEx bytes as hex (spaces optional, e.g. 'F0 ... F7')", min_length: 4
+  end
+
+  tool :midi_send_sysex, params: :SendSysexParams, description: "Send a raw SysEx message to a MIDI output port" do
+    body do |port, hex|
+      out = rust(:send_sysex, port, hex)
+      raise(out) if out.start_with?("error:")
+      out
+    end
+  end
+
+  params :MerisTweakParams do
+    field :sysex, :string, description: "Base 39-byte Meris SysEx hex string", min_length: 78
+    field :byte_index, :i64, description: "Byte offset (9..37) to update (CC n heel = n-7, toe = n+10, bypass = 21)", min: 0, max: 37
+    field :value, :i64, description: "7-bit parameter value (0..127)", min: 0, max: 127
+    field :port, :string, default: "", description: "Optional MIDI output port to send immediately (empty = build only)"
+  end
+
+  tool :meris_tweak, params: :MerisTweakParams, description: "Update one byte of a 39-byte Meris SysEx and optionally send it" do
+    body do |sysex, byte_index, value, port|
+      updated = rust(:put, sysex, byte_index, value)
+      if port == ""
+        updated
+      else
+        sent = rust(:send_sysex, port, updated)
+        raise(sent) if sent.start_with?("error:")
+        "#{sent}\n#{updated}"
+      end
+    end
+  end
+
+  params :Ml10xRouteParams do
+    field :mode, :string, default: "simple", enum: ["simple", "advanced"], description: "Routing mode: simple (06 00 linear chain; supports live RAM P3=00) or advanced (06 02 graph/splits; requires save=true P3=7F on ML10X v1.2.0)"
+    field :edges, :string, description: "Semicolon-separated hops using slugs input_tip..e_ring (e.g. 'input_tip>a_tip;a_tip>output_tip'; append :bypass in simple mode)", min_length: 3
+    field :name, :string, default: "Macrocosm", description: "Preset name (up to 12 ASCII chars)"
+    field :save, :bool, default: false, description: "false = RAM-only live routing (P3=00, Simple mode only on ML10X v1.2.0); true = save to active ML10X slot (P3=7F, required for Advanced mode)"
+    field :port, :string, default: "", description: "Optional MIDI output port to send immediately (empty = return hex only)"
+  end
+
+  tool :ml10x_route, params: :Ml10xRouteParams, description: "Build (and optionally send) an ML10X v1.2.0 Simple or Advanced routing SysEx" do
+    body do |mode, edges, name, save, port|
+      hex = if mode == "simple"
+              rust(:ml10x_simple, edges, name, save)
+            else
+              rust(:ml10x_advanced, edges, name, save)
+            end
+      raise(hex) if hex.start_with?("error:")
+      if port == ""
+        hex
+      else
+        sent = rust(:send_sysex, port, hex)
+        raise(sent) if sent.start_with?("error:")
+        "#{sent}\n#{hex}"
+      end
+    end
+  end
+
+  params :Ml10xCtrlParams do
+    field :op, :string, default: "set", enum: ["set", "engage", "bypass", "toggle"], description: "Loop operation (Simple presets only)"
+    field :loops, :string, description: "Comma-separated loop slugs (a_tip,a_ring,b_tip..e_ring or 'none')"
+    field :device_id, :i64, default: 0, min: 0, max: 16, description: "ML10X Device ID (0 = Omni, 1..16)"
+    field :port, :string, default: "", description: "Optional MIDI output port to send immediately (empty = return hex only)"
+  end
+
+  tool :ml10x_ctrl, params: :Ml10xCtrlParams, description: "Build (and optionally send) a 16-byte ML10X loop-control SysEx" do
+    body do |op, loops, device_id, port|
+      hex = rust(:ml10x_ctrl, op, loops, device_id)
+      raise(hex) if hex.start_with?("error:")
+      if port == ""
+        hex
+      else
+        sent = rust(:send_sysex, port, hex)
+        raise(sent) if sent.start_with?("error:")
+        "#{sent}\n#{hex}"
+      end
+    end
+  end
+
+  params :Ml10xSelectParams do
+    field :bank, :i64, min: 1, max: 4, description: "ML10X bank (1..4)"
+    field :preset, :i64, min: 0, max: 127, description: "ML10X preset number (0..127)"
+    field :port, :string, default: "", description: "Optional MIDI output port to send immediately (empty = return hex only)"
+  end
+
+  tool :ml10x_select, params: :Ml10xSelectParams, description: "Build (and optionally send) ML10X bank + preset select SysEx frames" do
+    body do |bank, preset, port|
+      frames = rust(:ml10x_select, bank, preset)
+      raise(frames) if frames.start_with?("error:")
+      if port == ""
+        frames
+      else
+        sent = rust(:send_session, port, frames, 25)
+        raise(sent) if sent.start_with?("error:")
+        "#{sent}\n#{frames}"
+      end
+    end
+  end
+
+  params :Mc8PresetParams do
+    field :bank, :i64, min: 1, max: 128, description: "MC8 Pro bank (1..128)"
+    field :preset, :i64, min: 0, max: 23, description: "MC8 Pro preset index (0=A .. 23=X)"
+    field :name, :string, description: "Preset short name (up to 32 ASCII chars)", max_length: 32
+    field :messages, :string_list, default: [], description: "Message specs: 'sysex:<hex>', 'pc:<ch>:<prog>', 'cc:<ch>:<cc>:<val>', or 'ml10x:<op>:<loops>:<dev_id>'"
+    field :port, :string, default: "", description: "Optional MIDI output port (e.g. 'MC8 PRO') to push connect -> 06 11 -> disconnect (empty = dry-run hex only)"
+  end
+
+  tool :mc8_preset, params: :Mc8PresetParams, description: "Build (and optionally persist) a 1030-byte MC8 Pro v3.14.0 preset (06 11)" do
+    body do |bank, preset, name, messages, port|
+      frame = rust(:mc8_preset_write, bank, preset, name, messages.join("\n"))
+      raise(frame) if frame.start_with?("error:")
+      if port == ""
+        frame
+      else
+        session = "#{rust(:mc8_connect)}\n#{frame}\n#{rust(:mc8_disconnect)}"
+        sent = rust(:send_session, port, session, 300)
+        raise(sent) if sent.start_with?("error:")
+        "#{sent}\n#{frame}"
+      end
+    end
+  end
+
+  params :Mc8ExpParams do
+    field :bank, :i64, min: 1, max: 128, description: "MC8 Pro bank (1..128)"
+    field :exp, :i64, min: 1, max: 4, description: "MC8 Pro expression pedal slot (1..4)"
+    field :assignments, :string_list, default: [], description: "Expression CC assignments: 'cc:<ch>:<cc>:<min>:<max>' (e.g. 'cc:2:4:0:127')"
+    field :port, :string, default: "", description: "Optional MIDI output port to push connect -> 06 11 -> disconnect (empty = dry-run hex only)"
+  end
+
+  tool :mc8_expression, params: :Mc8ExpParams, description: "Build (and optionally persist) a 1030-byte MC8 Pro v3.14.0 Expression Preset (06 11, P5=01)" do
+    body do |bank, exp, assignments, port|
+      frame = rust(:mc8_exp_write, bank, exp, assignments.join("\n"))
+      raise(frame) if frame.start_with?("error:")
+      if port == ""
+        frame
+      else
+        session = "#{rust(:mc8_connect)}\n#{frame}\n#{rust(:mc8_disconnect)}"
+        sent = rust(:send_session, port, session, 300)
+        raise(sent) if sent.start_with?("error:")
+        "#{sent}\n#{frame}"
+      end
+    end
+  end
+
+  params :Mc8PushMacroParams do
+    field :bank, :i64, min: 1, max: 128, description: "MC8 Pro bank (1..128)"
+    field :preset, :i64, min: 0, max: 23, description: "MC8 Pro preset index (0=A .. 23=X)"
+    field :name, :string, description: "Preset short name (up to 32 ASCII chars)", max_length: 32
+    field :messages, :string_list, default: [], description: "Message specs: 'sysex:<hex>', 'pc:<ch>:<prog>', 'cc:<ch>:<cc>:<val>', or 'ml10x:<op>:<loops>:<dev_id>'"
+    field :exp, :i64, default: 0, min: 0, max: 4, description: "Optional MC8 Pro expression slot (0 = skip, 1..4 = write in the same connect..disconnect session)"
+    field :exp_assignments, :string_list, default: [], description: "Expression CC assignments: 'cc:<ch>:<cc>:<min>:<max>'"
+    field :port, :string, default: "", description: "Optional MIDI output port (e.g. 'MC8 PRO') to push in one session (empty = dry-run hex only)"
+  end
+
+  tool :mc8_push_macro, params: :Mc8PushMacroParams, description: "Build and persist an MC8 Pro preset (and optional expression preset) in one single connect -> 06 11 -> disconnect session" do
+    body do |bank, preset, name, messages, exp, exp_assignments, port|
+      preset_frame = rust(:mc8_preset_write, bank, preset, name, messages.join("\n"))
+      raise(preset_frame) if preset_frame.start_with?("error:")
+      if exp > 0
+        exp_frame = rust(:mc8_exp_write, bank, exp, exp_assignments.join("\n"))
+        raise(exp_frame) if exp_frame.start_with?("error:")
+        if port == ""
+          "#{preset_frame}\n#{exp_frame}"
+        else
+          session = "#{rust(:mc8_connect)}\n#{preset_frame}\n#{exp_frame}\n#{rust(:mc8_disconnect)}"
+          sent = rust(:send_session, port, session, 300)
+          raise(sent) if sent.start_with?("error:")
+          "#{sent}\n#{preset_frame}\n#{exp_frame}"
+        end
+      else
+        if port == ""
+          preset_frame
+        else
+          session = "#{rust(:mc8_connect)}\n#{preset_frame}\n#{rust(:mc8_disconnect)}"
+          sent = rust(:send_session, port, session, 300)
+          raise(sent) if sent.start_with?("error:")
+          "#{sent}\n#{preset_frame}"
+        end
+      end
+    end
+  end
+
+  # --- Live GPUI window control (updates knobs/pedals on screen AND sends MIDI via Macrocosm's Store) ---
+
+  params :UiWatchParams do
+    field :since, :i64, description: "Last seen UI command generation (-1 to catch up immediately)"
+  end
+
+  tool :ui_watch, params: :UiWatchParams, description: "Long-poll for queued live UI commands (used by the Macrocosm GPUI window)", read_only: true do
+    body do |since|
+      rust(:ui_watch, since)
+    end
+  end
+
+  params :UiPedalParams do
+    field :pedal, :string, enum: ["Enzo", "Hedra", "Polymoon", "Mercury7", "Ottobit Jr", "Mobius"], description: "Pedal page to bring to the front in the Macrocosm UI"
+  end
+
+  tool :ui_select_pedal, params: :UiPedalParams, description: "Switch the active pedal shown in the live Macrocosm GPUI window" do
+    body do |pedal|
+      rust(:ui_push, "page\tpedals\npedal\t#{pedal}")
+    end
+  end
+
+  params :UiKnobParams do
+    field :pedal, :string, default: "", enum: ["", "Enzo", "Hedra", "Polymoon", "Mercury7", "Ottobit Jr"], description: "Optional Meris pedal to switch to first (empty = current pedal)"
+    field :cc, :i64, min: 16, max: 27, description: "Meris knob CC number (16..27; e.g. 16-21 primary row, 22-27 alt row)"
+    field :value, :i64, min: 0, max: 127, description: "Knob value (0..127)"
+  end
+
+  tool :ui_set_knob, params: :UiKnobParams, description: "Turn a Meris knob live in the Macrocosm GPUI window (animates knob + sends MIDI CC)" do
+    body do |pedal, cc, value|
+      cmd = pedal == "" ? "turn\t#{cc}\t#{value}" : "page\tpedals\npedal\t#{pedal}\nturn\t#{cc}\t#{value}"
+      rust(:ui_push, cmd)
+    end
+  end
+
+  params :UiSwitchParams do
+    field :pedal, :string, default: "", enum: ["", "Enzo", "Hedra", "Polymoon", "Mercury7", "Ottobit Jr"], description: "Optional Meris pedal to switch to first (empty = current pedal)"
+    field :cc, :i64, min: 0, max: 127, description: "Meris switch/choice CC (e.g. 14 = Bypass, 9/15/29/30 = mode/alt switches)"
+    field :index, :i64, min: 9, max: 37, description: "Meris 39-byte SysEx byte offset (21 = Bypass, 22 = CC9, 23 = CC29, 24 = CC30, 25 = CC15)"
+    field :value, :i64, min: 0, max: 127, description: "Switch/choice value (e.g. 0 = off, 127 = on)"
+  end
+
+  tool :ui_set_switch, params: :UiSwitchParams, description: "Toggle a Meris switch/bypass live in the Macrocosm GPUI window + send MIDI CC" do
+    body do |pedal, cc, index, value|
+      cmd = pedal == "" ? "choose\t#{cc}\t#{index}\t#{value}" : "page\tpedals\npedal\t#{pedal}\nchoose\t#{cc}\t#{index}\t#{value}"
+      rust(:ui_push, cmd)
+    end
+  end
+
+  params :UiExpressionParams do
+    field :pedal, :string, default: "", enum: ["", "Enzo", "Hedra", "Polymoon", "Mercury7", "Ottobit Jr", "Mobius"], description: "Optional pedal to switch to first (empty = current pedal)"
+    field :value, :i64, min: 0, max: 127, description: "Expression position (0 = heel .. 127 = toe)"
+  end
+
+  tool :ui_set_expression, params: :UiExpressionParams, description: "Move the expression fader live in the Macrocosm GPUI window + send CC 4 / CC 100" do
+    body do |pedal, value|
+      cmd = pedal == "" ? "exp\t#{value}" : "page\tpedals\npedal\t#{pedal}\nexp\t#{value}"
+      rust(:ui_push, cmd)
+    end
+  end
+
+  params :UiMobiusCcParams do
+    field :cc, :i64, min: 0, max: 127, description: "Strymon Mobius CC number (e.g. 17=Speed, 18=Depth, 19=Type, 20=Level, 21=Param1, 22=Param2, 102=Bypass)"
+    field :value, :i64, min: 0, max: 127, description: "CC value (0..127)"
+  end
+
+  tool :ui_mobius_cc, params: :UiMobiusCcParams, description: "Adjust a Strymon Mobius knob/parameter live in the Macrocosm GPUI window + send MIDI CC" do
+    body do |cc, value|
+      rust(:ui_push, "page\tpedals\npedal\tMobius\nmobius_cc\t#{cc}\t#{value}")
+    end
+  end
+
+  params :UiMobiusProgParams do
+    field :program, :i64, min: 0, max: 199, description: "Strymon Mobius preset number (0..199)"
+  end
+
+  tool :ui_mobius_program, params: :UiMobiusProgParams, description: "Recall a Strymon Mobius preset (0..199) live in the Macrocosm GPUI window + send CC0/PC" do
+    body do |program|
+      rust(:ui_push, "page\tpedals\npedal\tMobius\nmobius_prog\t#{program}")
+    end
+  end
+
+  params :UiRecallParams do
+    field :pedal, :string, default: "", enum: ["", "Enzo", "Hedra", "Polymoon", "Mercury7", "Ottobit Jr"], description: "Optional Meris pedal to switch to first"
+    field :name, :string, min_length: 1, description: "Preset name to recall (factory or saved user preset)"
+  end
+
+  tool :ui_recall_preset, params: :UiRecallParams, description: "Recall a named Meris preset live in the Macrocosm GPUI window + send its SysEx" do
+    body do |pedal, name|
+      cmd = pedal == "" ? "recall\t#{name}" : "page\tpedals\npedal\t#{pedal}\nrecall\t#{name}"
+      rust(:ui_push, cmd)
+    end
+  end
+
+  params :UiMacroParams do
+    field :name, :string, min_length: 1, description: "Saved Macrocosm macro name to recall"
+  end
+
+  tool :ui_recall_macro, params: :UiMacroParams, description: "Recall a saved Macro live in the Macrocosm GPUI window" do
+    body do |name|
+      rust(:ui_push, "macro\t#{name}")
+    end
+  end
+
+  params :UiConnectParams do
+    field :port, :string, min_length: 1, description: "MIDI output port name or substring to connect the GPUI app to"
+  end
+
+  tool :ui_connect_midi, params: :UiConnectParams, description: "Connect the Macrocosm GPUI window to a MIDI output port" do
+    body do |port|
+      rust(:ui_push, "connect\t#{port}")
+    end
+  end
+
+  tool :ui_all_off, params: :EmptyParams, description: "Bypass all pedals live in the Macrocosm GPUI window" do
+    body do
+      rust(:ui_push, "all_off")
+    end
+  end
+
+  params :UiAppearanceParams do
+    field :appearance, :string, enum: ["light", "dark"], description: "UI appearance ('dark' or 'light')"
+  end
+
+  tool :ui_set_appearance, params: :UiAppearanceParams, description: "Switch Macrocosm GPUI theme between light and dark" do
+    body do |appearance|
+      rust(:ui_push, "appearance\t#{appearance}")
+    end
+  end
+
+  params :UiImportFileParams do
+    field :path, :string, min_length: 1, description: "Path to a macrocosm-v1 JSON bundle/backup (full path, ~/..., or filename in backups/)"
+    field :replace, :bool, default: false, description: "false = merge into existing library (default); true = replace presets/macros/settings"
+  end
+
+  tool :ui_import_file, params: :UiImportFileParams, description: "Import or restore a macrocosm-v1 JSON preset/macro bundle into the live Macrocosm GPUI window" do
+    body do |path, replace|
+      mode = replace ? "replace" : "merge"
+      rust(:ui_push, "import_file\t#{path}\t#{mode}")
+    end
+  end
+
+  tool :ui_backup_now, params: :EmptyParams, description: "Save a timestamped macrocosm-v1 JSON backup from the live Macrocosm GPUI window" do
+    body do
+      rust(:ui_push, "backup_now")
+    end
+  end
+
+  params :NuxControlParams do
+    field :port, :string, min_length: 1, description: "MIDI output port name or substring"
+    field :channel, :i64, default: 7, min: 1, max: 16, description: "MIDI channel (1..16, default 7)"
+    field :action, :string, enum: [
+      "play_stop", "rec", "dub", "undo", "redo", "clear",
+      "track_up", "track_down", "drum_play_stop", "tap_tempo",
+      "drum_style_up", "drum_style_down",
+      "loop_level_up", "loop_level_down", "drum_level_up", "drum_level_down"
+    ], description: "NUX Loop Core Stereo control action"
+    field :value, :i64, default: 1, min: 0, max: 127, description: "Optional CC value (0..127, default 1; used by level actions)"
+  end
+
+  tool :nux_control, params: :NuxControlParams, description: "Send a NUX Loop Core Stereo MIDI CC control command" do
+    body do |port, channel, action, value|
+      raise("error: channel must be 1..16") if channel < 1 || channel > 16
+      cc = if action == "track_up"
+             40
+           elsif action == "track_down"
+             41
+           elsif action == "play_stop" || action == "rec" || action == "dub" || action == "undo" || action == "redo" || action == "clear"
+             42
+           elsif action == "loop_level_up"
+             43
+           elsif action == "loop_level_down"
+             44
+           elsif action == "drum_play_stop" || action == "tap_tempo"
+             45
+           elsif action == "drum_style_up"
+             49
+           elsif action == "drum_style_down"
+             50
+           elsif action == "drum_level_up"
+             51
+           elsif action == "drum_level_down"
+             52
+           else
+             raise("error: unknown NUX action: #{action}")
+           end
+      val = if action == "play_stop" || action == "drum_play_stop"
+              0
+            elsif action == "rec"
+              2
+            elsif action == "dub"
+              3
+            elsif action == "undo"
+              4
+            elsif action == "redo"
+              5
+            elsif action == "clear"
+              6
+            elsif action == "track_up" || action == "track_down" || action == "tap_tempo" || action == "drum_style_up" || action == "drum_style_down"
+              1
+            else
+              value
+            end
+      out = rust(:send_cc, port, channel, cc, val)
+      raise(out) if out.start_with?("error:")
+      out
+    end
+  end
+
+  transport :http, port: 7420, allowed_hosts: ["127.0.0.1:7420", "localhost:7420", "host.docker.internal:7420"]
+end

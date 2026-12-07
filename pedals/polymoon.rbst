@@ -1,0 +1,110 @@
+fragment dsl: :ui do
+  # Part of macrocosm.rbst: the Polymoon pedal page — two rows of five knobs across the panel; under them Tempo Note's
+  # pads and the two switches on the left, the feedback filter and flanger mode knobs in the middle and Phaser Mode's
+  # pads on the right; and Tap, the logo and Bypass along the bottom.
+  view :PolymoonPage do
+    # Wide (macrocosm.rbst): full pedal layout. Narrow: compact knobs wrapping across the panel, the pads and switches
+    # under them, and the bottom row without the logo.
+    column :w_full, :flex_1, with: { ring: @on_body, cap: @panel, accent: @accent, hairline: @border_strong, art: @art, ink: @ink, paper: @paper } do
+      if window_width >= 1240
+        column :w_full, :flex_1, :justify_between, gap: 4 do
+          # The rows above the bottom one as a block: the top two 48px apart, the third 64px under them (as Ottobit Jr's
+          # steps), so each row sits at the same height on every pedal; the bottom row keeps to the foot of the panel.
+          column :w_full, gap: 16 do
+            # The top two rows, 48px apart on every pedal (Ottobit Jr's spacing).
+            column :w_full, gap: 12 do
+              row :w_full, :justify_between do
+                cc_knob 22, "Early Modulations"
+                cc_knob 16, "Time"
+                cc_knob 17, "Feedback", big: false
+                cc_knob 18, "Mix"
+                cc_knob 24, "Delay Level"
+              end
+              row :w_full, :justify_between, px: 6 do
+                cc_knob 25, "Late Modulation", big: false
+                cc_knob 19, "Multiply", big: false, dial: "multiply.svg", dx: 15, dy: -12, dw: 86, dh: 77
+                cc_knob 20, "Dimension", big: false
+                cc_knob 21, "Dynamics", big: false
+                cc_knob 27, "Dynamic Flanger Speed", big: false
+              end
+            end
+            # The third row on Ottobit Jr's six step columns (132 wide, spread across the panel): Tempo Note, the switches,
+            # Feedback Filter and Dynamic Flanger Mode over its Steps 1 to 4, Phaser Mode in the last column.
+            row :w_full, :items_start, :justify_between do
+              column :items_center, :flex_none, w: 132, gap: 2 do
+                cc_pad 9, 22, "1/4\nNote", 0, 0, 63, wrap: true, wide: 80
+                cc_pad 9, 22, "Dotted\n8th", 127, 64, 127, wrap: true, wide: 80
+                text "TEMPO NOTE", text_size: :xs
+              end
+              column :items_center, :flex_none, w: 132, gap: 4 do
+                extra_switch 31, "Half Speed", label_top: true
+                cc_switch 30, 24, "Flanger Feedback"
+              end
+              # Two-line labels: on one line each, these two would overlap (132px apart).
+              cc_knob 23, "Feedback\nFilter", big: false
+              cc_knob 26, "Dynamic Flanger\nMode", big: false
+              div :flex_none, w: 132 do
+              end
+              column :items_center, :flex_none, w: 132, gap: 2 do
+                row gap: 2 do
+                  cc_pad 29, 23, "1/4\nNote", 127, 96, 127, wrap: true
+                  cc_pad 29, 23, "Whole\nNote", 95, 64, 95, wrap: true
+                end
+                row gap: 2 do
+                  cc_pad 29, 23, "Slow", 63, 32, 63, wrap: true
+                  cc_pad 29, 23, "Off", 0, 0, 31, wrap: true
+                end
+                text "PHASER MODE", text_size: :xs
+              end
+            end
+          end
+          row :w_full, :items_end, :justify_center do
+            tap_pad
+            logo dx: -1, w: 267, h: 177
+            bypass
+          end
+        end
+      end
+      if window_width < 1240
+        # Narrow: every control but Tap (or Swell) and Bypass a knob on one grid (a switch or a choice turns through its
+        # values, its label naming the one it is on), then those two along the bottom.
+        column :w_full, :flex_1, :items_center, :justify_between, gap: 3 do
+          # The knobs on a grid of 104px cells 12px apart, as many columns as fit the panel's inside (the pedal, the
+          # window up to 872px, less padding and up to 4px of rounding: 52px over the 760 tier, 20 under it; plus one
+          # gap), the last row from the left, so columns line up.
+          row :flex_wrap, gap: 3, w: (((window_width >= 760 ? window_width.min(872) - 40 : window_width - 8) / 116) * 116 - 12).max(104) do
+            cc_knob 22, "Early Modulations"
+            cc_knob 16, "Time"
+            cc_knob 17, "Feedback", big: false
+            cc_knob 18, "Mix"
+            cc_knob 24, "Delay Level"
+            cc_knob 25, "Late Modulation", big: false
+            cc_knob 19, "Multiply", big: false, dial: "multiply.svg", dx: 15, dy: -12, dw: 86, dh: 77
+            cc_knob 20, "Dimension", big: false
+            cc_knob 21, "Dynamics", big: false
+            cc_knob 27, "Flanger Speed", big: false
+            cc_knob 23, "Feedback Filter", big: false
+            cc_knob 26, "Flanger Mode", big: false
+            choice_knob 9, 22, "Tempo Note\n#{Meris.at(@sysex, @slot, 22) <= 63 ? "1/4 Note" : "Dotted 8th"}"
+            extra_knob 31, "Half Speed\n#{Meris.byte(@extras, @slot) >= 64 ? "On" : "Off"}"
+            choice_knob 30, 24, "Flanger Fdbk\n#{Meris.at(@sysex, @slot, 24) >= 64 ? "On" : "Off"}"
+            choice_knob 29, 23, "Phaser Mode\n#{Meris.at(@sysex, @slot, 23) <= 31 ? "Off" : (Meris.at(@sysex, @slot, 23) <= 63 ? "Slow" : (Meris.at(@sysex, @slot, 23) <= 95 ? "Whole Note" : "1/4 Note"))}"
+            # The expression pedal and the tempo too.
+            knob value: @expression, label: "Expression", big: false, compact: true, on_change: :set_expression
+            knob value: Meris.at(@sysex, @slot, 25), label: "Tempo", big: false, compact: true, on_change: [:choose, 15, 25]
+          end
+          row :w_full, :items_end, :justify_between do
+            tap_pad
+            # The logo stays on medium windows; at phone width there is no room.
+            if window_width >= 760
+              logo dx: -1, w: 267, h: 177
+            end
+            bypass
+          end
+
+
+        end
+      end
+    end
+  end
+end

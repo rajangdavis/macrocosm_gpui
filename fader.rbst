@@ -1,0 +1,56 @@
+fragment dsl: :ui do
+  # Part of macrocosm.rbst: the expression pedal fader: a tall 36px bar in `track` with a 92x34
+  # handle in `thumb` (3px border in `track`), heel (min) at the bottom and toe (max) at the top. Pressing or dragging
+  # on it emits the value under the mouse.
+  component :Fader do
+    prop :value, :i64
+    prop :min, :i64, default: 0
+    prop :max, :i64, default: 127
+    prop :length, :i64, default: 480
+    prop :track, :i64, default: 0x000000
+    prop :thumb, :i64, default: 0xffffff
+    prop :recess, :i64, default: 0
+    prop :accent, :i64, default: 0
+    state :dragging, :bool, default: false
+    emits :i64
+
+    on_mouse_down do |x, y|
+      @dragging = true
+      pick y
+    end
+
+    # Once pressed, the fader has the drag: past either end it holds at min or max.
+    on_drag do |x, y|
+      pick y
+    end
+
+    on_mouse_up do |x, y|
+      @dragging = false
+    end
+
+    # The value under y: the handle's centre runs from 17px (max) down to length - 17px (min).
+    on :pick do |y|
+      if height > 34.0 && max > min
+        v = min + ((1.0 - (y - 17.0) / (height - 34.0)).clamp(0.0, 1.0) * (max - min).to_f).round
+        emit v if v != value
+      end
+    end
+
+    computed :thumb_top, :i64 do
+      (length - 34) * (max - value.clamp(min, max)) / (max - min).max(1)
+    end
+
+    div :relative, cursor: (@dragging ? "grabbing" : "ns_resize"), w: 92, h: length do
+      div :absolute, left: 32, top: 0, w: 28, h: length, bg: (recess != 0 ? recess : track),
+          border: 1, border_color: track, rounded: :radius
+      div :absolute, left: 45, top: 4, w: 2, h: length - 8, bg: track, opacity: 50
+      if accent != 0
+        div :absolute, left: 44, top: thumb_top + 17, w: 4, h: (length - thumb_top - 17).max(0), bg: accent
+      end
+      div :absolute, left: 0, top: thumb_top, w: 92, h: 34,
+          bg: (accent != 0 ? accent : thumb), border: 2, border_color: track, rounded: :radius do
+        div :absolute, left: 8, top: 13, w: 72, h: 4, bg: (accent != 0 ? thumb : track)
+      end
+    end
+  end
+end

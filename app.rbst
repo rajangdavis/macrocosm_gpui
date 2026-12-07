@@ -1,0 +1,13 @@
+# Composed Macrocosm binary: serves the HTTP MCP server (`midi_mcp`, 127.0.0.1:7420) on a background
+# thread while running the GPUI pedalboard window (`macrocosm`) on the main thread.
+# Run `./macrocosm serve` for the headless MCP server alone, or `./macrocosm` for both together.
+compose :macrocosm do
+  part :midi_rig, dsl: :audio
+  part :midi_mcp, dsl: :mcp
+  part :macrocosm, dsl: :ui, crate: :gpui
+  output :binary do
+    serve :midi_mcp
+    entry :macrocosm
+    connect :macrocosm, to: :midi_mcp, over: :mcp
+  end
+end

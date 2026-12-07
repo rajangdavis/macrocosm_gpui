@@ -1,0 +1,122 @@
+fragment dsl: :ui do
+  # Part of macrocosm.rbst: the Enzo pedal page — two rows of five knobs across the panel, the pads in one band with
+  # each group's name underneath, and Tap, the logo and Bypass along the bottom.
+  view :EnzoPage do
+    # Wide (macrocosm.rbst): full pedal layout. Narrow: compact knobs wrapping across the panel, the pads and switches
+    # under them, and the bottom row without the logo.
+    column :w_full, :flex_1, with: { ring: @on_body, cap: @panel, accent: @accent, hairline: @border_strong, art: @art, ink: @ink, paper: @paper } do
+      if window_width >= 1240
+        column :w_full, :flex_1, :justify_between, gap: 4 do
+          # The rows above the bottom one as a block: the top two 48px apart, the third 64px under them (as Ottobit Jr's
+          # steps), so each row sits at the same height on every pedal; the bottom row keeps to the foot of the panel.
+          column :w_full, gap: 16 do
+            # The top two rows, 48px apart on every pedal (Ottobit Jr's spacing).
+            column :w_full, gap: 12 do
+              row :w_full, :justify_between do
+                cc_knob 22, "Portamento"
+                cc_knob 16, "Pitch", dial: "pitch.svg", dx: -8, dy: -22, dw: 131, dh: 116
+                cc_knob 17, "Filter", big: false
+                cc_knob 18, "Mix"
+                cc_knob 24, "Delay Level"
+              end
+              row :w_full, :justify_between, px: 6 do
+                cc_knob 25, "Ring Modulation", big: false
+                cc_knob 19, "Sustain", big: false
+                cc_knob 20, "Filter Env", big: false, dial: "filter_env.svg", dx: 2, dy: -15, dw: 116, dh: 84
+                cc_knob 21, "Modulation", big: false
+                cc_knob 27, "Delay Feedback", big: false
+              end
+            end
+            # The pads in two equal halves with Filter Bandwidth between them, so the knob is in the middle column, under
+            # Filter and Filter Env.
+            row :w_full, :items_start do
+              row :flex_1, :items_start, :justify_between, pr: 4 do
+                column :items_center, gap: 2 do
+                  cc_pad 30, 24, "Saw", 0, 0, 63
+                  cc_pad 30, 24, "Square", 127, 64, 127
+                  text "WAVESHAPE", text_size: :xs
+                end
+                column :items_center, gap: 2 do
+                  row gap: 2 do
+                    knob_pad 23, "LP", 0, 0, 4
+                    knob_pad 23, "BP", 32, 5, 32
+                    knob_pad 23, "HP", 59, 33, 59
+                  end
+                  row gap: 2 do
+                    knob_pad 23, "v. LP", 84, 60, 87
+                    knob_pad 23, "v. BP", 115, 88, 115
+                    knob_pad 23, "v. HP", 127, 116, 127
+                  end
+                  text "FILTER TYPE", text_size: :xs
+                end
+              end
+              cc_knob 26, "Filter Bandwidth", big: false
+              row :flex_1, :items_start, :justify_between, pl: 4 do
+                column :items_center, gap: 2 do
+                  cc_pad 9, 22, "Triggered", 0, 0, 63, wide: 88
+                  cc_pad 9, 22, "Follower", 127, 64, 127, wide: 88
+                  text "ENVELOPE TYPE", text_size: :xs
+                end
+                column :items_center, gap: 2 do
+                  row gap: 2 do
+                    cc_pad 29, 23, "Poly", 127, 96, 127
+                    cc_pad 29, 23, "Mono", 63, 32, 63
+                  end
+                  row gap: 2 do
+                    cc_pad 29, 23, "Arp", 95, 64, 95
+                    cc_pad 29, 23, "Dry", 0, 0, 31
+                  end
+                  text "SYNTH MODE", text_size: :xs
+                end
+              end
+            end
+          end
+          row :w_full, :items_end, :justify_center do
+            tap_pad
+            logo dx: 1, w: 148, h: 181
+            bypass
+          end
+        end
+      end
+      if window_width < 1240
+        # Narrow: every control but Tap (or Swell) and Bypass a knob on one grid (a switch or a choice turns through its
+        # values, its label naming the one it is on), then those two along the bottom.
+        column :w_full, :flex_1, :items_center, :justify_between, gap: 3 do
+          # The knobs on a grid of 104px cells 12px apart, as many columns as fit the panel's inside (the pedal, the
+          # window up to 872px, less padding and up to 4px of rounding: 52px over the 760 tier, 20 under it; plus one
+          # gap), the last row from the left, so columns line up.
+          row :flex_wrap, gap: 3, w: (((window_width >= 760 ? window_width.min(872) - 40 : window_width - 8) / 116) * 116 - 12).max(104) do
+            cc_knob 22, "Portamento"
+            cc_knob 16, "Pitch", dial: "pitch.svg", dx: -8, dy: -22, dw: 131, dh: 116
+            cc_knob 17, "Filter", big: false
+            cc_knob 18, "Mix"
+            cc_knob 24, "Delay Level"
+            cc_knob 25, "Ring Modulation", big: false
+            cc_knob 19, "Sustain", big: false
+            cc_knob 20, "Filter Env", big: false, dial: "filter_env.svg", dx: 2, dy: -15, dw: 116, dh: 84
+            cc_knob 21, "Modulation", big: false
+            cc_knob 27, "Delay Feedback", big: false
+            cc_knob 26, "Filter Bandwidth", big: false
+            choice_knob 30, 24, "Waveshape\n#{Meris.at(@sysex, @slot, 24) <= 63 ? "Saw" : "Square"}"
+            cc_knob 23, "Filter Type\n#{Meris.knob(@sysex, @slot, 23, @expression) <= 4 ? "LP" : (Meris.knob(@sysex, @slot, 23, @expression) <= 32 ? "BP" : (Meris.knob(@sysex, @slot, 23, @expression) <= 59 ? "HP" : (Meris.knob(@sysex, @slot, 23, @expression) <= 87 ? "v. LP" : (Meris.knob(@sysex, @slot, 23, @expression) <= 115 ? "v. BP" : "v. HP"))))}", big: false
+            choice_knob 9, 22, "Envelope\n#{Meris.at(@sysex, @slot, 22) <= 63 ? "Triggered" : "Follower"}"
+            choice_knob 29, 23, "Synth Mode\n#{Meris.at(@sysex, @slot, 23) <= 31 ? "Dry" : (Meris.at(@sysex, @slot, 23) <= 63 ? "Mono" : (Meris.at(@sysex, @slot, 23) <= 95 ? "Arp" : "Poly"))}"
+            # The expression pedal and the tempo too.
+            knob value: @expression, label: "Expression", big: false, compact: true, on_change: :set_expression
+            knob value: Meris.at(@sysex, @slot, 25), label: "Tempo", big: false, compact: true, on_change: [:choose, 15, 25]
+          end
+          row :w_full, :items_end, :justify_between do
+            tap_pad
+            # The logo stays on medium windows; at phone width there is no room.
+            if window_width >= 760
+              logo dx: 1, w: 148, h: 181
+            end
+            bypass
+          end
+
+
+        end
+      end
+    end
+  end
+end

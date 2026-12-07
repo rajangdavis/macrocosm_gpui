@@ -1,0 +1,94 @@
+fragment dsl: :ui do
+  # Part of macrocosm.rbst: the Mercury7 pedal page — two rows of five knobs across the panel, Mod Speed and Attack Time
+  # under the middle with Algorithm's pads to their right, and Swell, the logo and Bypass along the bottom.
+  view :Mercury7Page do
+    # Wide (macrocosm.rbst): full pedal layout. Narrow: compact knobs wrapping across the panel, the pads and switches
+    # under them, and the bottom row without the logo.
+    column :w_full, :flex_1, with: { ring: @on_body, cap: @panel, accent: @accent, hairline: @border_strong, art: @art, ink: @ink, paper: @paper } do
+      if window_width >= 1240
+        column :w_full, :flex_1, :justify_between, gap: 4 do
+          # The rows above the bottom one as a block: the top two 48px apart, the third 64px under them (as Ottobit Jr's
+          # steps), so each row sits at the same height on every pedal; the bottom row keeps to the foot of the panel.
+          column :w_full, gap: 16 do
+            # The top two rows, 48px apart on every pedal (Ottobit Jr's spacing).
+            column :w_full, gap: 12 do
+              row :w_full, :justify_between do
+                cc_knob 22, "Predelay"
+                cc_knob 16, "Space Decay"
+                cc_knob 17, "Modulate", big: false
+                cc_knob 18, "Mix"
+                cc_knob 24, "Pitch Vector Mix"
+              end
+              row :w_full, :justify_between, px: 6 do
+                cc_knob 25, "Density", big: false
+                cc_knob 19, "Lo Freq", big: false
+                cc_knob 20, "Pitch Vector", big: false, dial: "pitch_vector.svg", dx: 1, dy: -22, dw: 116, dh: 94
+                cc_knob 21, "Hi Freq", big: false
+                cc_knob 27, "Vibrato Depth", big: false
+              end
+            end
+            # The third row on Ottobit Jr's six step columns (132 wide, spread across the panel): Mod Speed and Attack Time
+            # over its Steps 3 and 4, Algorithm in the last column.
+            row :w_full, :items_start, :justify_between do
+              div :flex_none, w: 132 do
+              end
+              div :flex_none, w: 132 do
+              end
+              cc_knob 23, "Mod Speed", big: false
+              cc_knob 26, "Attack Time", big: false
+              div :flex_none, w: 132 do
+              end
+              column :items_center, :flex_none, w: 132, gap: 2 do
+                cc_pad 29, 23, "Cathedral", 127, 64, 127, wide: 96
+                cc_pad 29, 23, "Ultraplate", 0, 0, 63, wide: 96
+                text "ALGORITHM", text_size: :xs
+              end
+            end
+          end
+          row :w_full, :items_end, :justify_center do
+            swell_pad
+            logo dx: 1, w: 243, h: 177
+            bypass
+          end
+        end
+      end
+      if window_width < 1240
+        # Narrow: every control but Tap (or Swell) and Bypass a knob on one grid (a switch or a choice turns through its
+        # values, its label naming the one it is on), then those two along the bottom.
+        column :w_full, :flex_1, :items_center, :justify_between, gap: 3 do
+          # The knobs on a grid of 104px cells 12px apart, as many columns as fit the panel's inside (the pedal, the
+          # window up to 872px, less padding and up to 4px of rounding: 52px over the 760 tier, 20 under it; plus one
+          # gap), the last row from the left, so columns line up.
+          row :flex_wrap, gap: 3, w: (((window_width >= 760 ? window_width.min(872) - 40 : window_width - 8) / 116) * 116 - 12).max(104) do
+            cc_knob 22, "Predelay"
+            cc_knob 16, "Space Decay"
+            cc_knob 17, "Modulate", big: false
+            cc_knob 18, "Mix"
+            cc_knob 24, "Pitch Vector Mix"
+            cc_knob 25, "Density", big: false
+            cc_knob 19, "Lo Freq", big: false
+            cc_knob 20, "Pitch Vector", big: false, dial: "pitch_vector.svg", dx: 1, dy: -22, dw: 116, dh: 94
+            cc_knob 21, "Hi Freq", big: false
+            cc_knob 27, "Vibrato Depth", big: false
+            cc_knob 23, "Mod Speed", big: false
+            cc_knob 26, "Attack Time", big: false
+            choice_knob 29, 23, "Algorithm\n#{Meris.at(@sysex, @slot, 23) <= 63 ? "Ultraplate" : "Cathedral"}"
+            # The expression pedal and the tempo too.
+            knob value: @expression, label: "Expression", big: false, compact: true, on_change: :set_expression
+            knob value: Meris.at(@sysex, @slot, 25), label: "Tempo", big: false, compact: true, on_change: [:choose, 15, 25]
+          end
+          row :w_full, :items_end, :justify_between do
+            swell_pad
+            # The logo stays on medium windows; at phone width there is no room.
+            if window_width >= 760
+              logo dx: 1, w: 243, h: 177
+            end
+            bypass
+          end
+
+
+        end
+      end
+    end
+  end
+end

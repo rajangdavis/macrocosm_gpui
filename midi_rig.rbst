@@ -1,0 +1,139 @@
+# Native r2r-midir pedalboard rig for Macrocosm.
+# Declares the output port, 5 Meris pedals (ch 1..5), Strymon Mobius (ch 6),
+# NUX Loop Core Stereo (ch 7), Morningstar MC8 Pro (ch 15), Morningstar ML10X (ch 16),
+# and protocol laws.
+midi "macrocosm_rig", version: "0.1.0" do
+  set :rust, :none
+  set :ignore, :active_sensing
+
+  output :pedalboard, match: "Morningstar"
+
+  device :enzo, port: :pedalboard, channel: 1 do
+    cc :expression, number: 4,  range: 0..127
+    cc :bypass,     number: 14, range: 0..127
+    cc :pitch,      number: 16, range: 0..127
+    cc :filter,     number: 17, range: 0..127
+    cc :mix,        number: 18, range: 0..127
+    cc :sustain,    number: 19, range: 0..127
+    cc :filter_env, number: 20, range: 0..127
+    cc :mod,        number: 21, range: 0..127
+    pc :preset,     range: 0..15
+  end
+
+  device :hedra, port: :pedalboard, channel: 2 do
+    cc :expression,    number: 4,  range: 0..127
+    cc :bypass,        number: 14, range: 0..127
+    cc :key,           number: 16, range: 0..127
+    cc :micro_tune,    number: 17, range: 0..127
+    cc :mix,           number: 18, range: 0..127
+    cc :pitch1,        number: 19, range: 0..127
+    cc :pitch2,        number: 20, range: 0..127
+    cc :pitch3,        number: 21, range: 0..127
+    cc :feedback_type, number: 31, range: 0..127
+    pc :preset,        range: 0..15
+  end
+
+  device :polymoon, port: :pedalboard, channel: 3 do
+    cc :expression, number: 4,  range: 0..127
+    cc :bypass,     number: 14, range: 0..127
+    cc :time,       number: 16, range: 0..127
+    cc :feedback,   number: 17, range: 0..127
+    cc :mix,        number: 18, range: 0..127
+    cc :multiply,   number: 19, range: 0..127
+    cc :dimension,  number: 20, range: 0..127
+    cc :dynamics,   number: 21, range: 0..127
+    cc :tempo_div,  number: 31, range: 0..127
+    pc :preset,     range: 0..15
+  end
+
+  device :mercury7, port: :pedalboard, channel: 4 do
+    cc :expression,   number: 4,  range: 0..127
+    cc :bypass,       number: 14, range: 0..127
+    cc :space_decay,  number: 16, range: 0..127
+    cc :modulate,     number: 17, range: 0..127
+    cc :mix,          number: 18, range: 0..127
+    cc :lo_freq,      number: 19, range: 0..127
+    cc :pitch_vector, number: 20, range: 0..127
+    cc :hi_freq,      number: 21, range: 0..127
+    cc :swell,        number: 28, range: 0..127
+    pc :preset,       range: 0..15
+  end
+
+  device :ottobit_jr, port: :pedalboard, channel: 5 do
+    cc :expression,  number: 4,  range: 0..127
+    cc :bypass,      number: 14, range: 0..127
+    cc :sample_rate, number: 16, range: 0..127
+    cc :filter,      number: 17, range: 0..127
+    cc :bits,        number: 18, range: 0..127
+    cc :stutter,     number: 19, range: 0..127
+    cc :sequencer,   number: 20, range: 0..127
+    cc :seq_mult,    number: 21, range: 0..127
+    pc :preset,      range: 0..15
+  end
+
+  device :mobius, port: :pedalboard, channel: 6 do
+    cc :param1,     number: 16,  range: 0..127
+    cc :param2,     number: 17,  range: 0..127
+    cc :speed,      number: 19,  range: 0..127
+    cc :depth,      number: 20,  range: 0..127
+    cc :level,      number: 21,  range: 0..127
+    cc :expression, number: 100, range: 0..127
+    cc :bypass,     number: 102, range: 0..127
+    pc :preset,     range: 0..127
+  end
+
+  device :nux_looper, port: :pedalboard, channel: 7 do
+    cc :track_up,        number: 40, range: 0..127
+    cc :track_down,      number: 41, range: 0..127
+    cc :transport,       number: 42, range: 0..127
+    cc :loop_level_up,   number: 43, range: 0..127
+    cc :loop_level_down, number: 44, range: 0..127
+    cc :drum_ctrl,       number: 45, range: 0..127
+    cc :drum_style_up,   number: 49, range: 0..127
+    cc :drum_style_down, number: 50, range: 0..127
+    cc :drum_level_up,   number: 51, range: 0..127
+    cc :drum_level_down, number: 52, range: 0..127
+  end
+
+  device :mc8_pro, port: :pedalboard, channel: 15 do
+    cc :bank_up,   number: 0, range: 0..127
+    cc :bank_down, number: 1, range: 0..127
+    pc :preset,    range: 0..23
+    sysex :connect,    hex: "F0 00 21 24 00 00 00 1B 00 00 00 00 00 00 00 00 6E F7"
+    sysex :disconnect, hex: "F0 00 21 24 08 00 00 1C 00 00 00 00 00 00 00 00 61 F7"
+  end
+
+  device :ml10x, port: :pedalboard, channel: 16 do
+    cc :bypass_all, number: 0, range: 0..127
+    pc :preset,     range: 0..127
+  end
+
+  law :meris_protocol do
+    assert_cc :enzo, :bypass, value: 127, bytes: "B0 0E 7F"
+    assert_pc :enzo, :preset, value: 3, bytes: "C0 03"
+    assert_cc :hedra, :mix, value: 64, bytes: "B1 12 40"
+    assert_cc :polymoon, :time, value: 80, bytes: "B2 10 50"
+    assert_cc :mercury7, :swell, value: 127, bytes: "B3 1C 7F"
+    assert_cc :ottobit_jr, :bits, value: 48, bytes: "B4 12 30"
+  end
+
+  law :mobius_and_morningstar_protocol do
+    assert_cc :mobius, :expression, value: 100, bytes: "B5 64 64"
+    assert_cc :mobius, :bypass, value: 127, bytes: "B5 66 7F"
+    assert_pc :mobius, :preset, value: 12, bytes: "C5 0C"
+    assert_pc :mc8_pro, :preset, value: 5, bytes: "CE 05"
+    assert_sysex :mc8_pro, :connect, bytes: "F0 00 21 24 00 00 00 1B 00 00 00 00 00 00 00 00 6E F7"
+    assert_sysex :mc8_pro, :disconnect, bytes: "F0 00 21 24 08 00 00 1C 00 00 00 00 00 00 00 00 61 F7"
+    assert_pc :ml10x, :preset, value: 7, bytes: "CF 07"
+  end
+
+  law :nux_looper_protocol do
+    assert_cc :nux_looper, :track_up, value: 1, bytes: "B6 28 01"
+    assert_cc :nux_looper, :track_down, value: 1, bytes: "B6 29 01"
+    assert_cc :nux_looper, :transport, value: 2, bytes: "B6 2A 02"
+    assert_cc :nux_looper, :transport, value: 3, bytes: "B6 2A 03"
+    assert_cc :nux_looper, :drum_ctrl, value: 1, bytes: "B6 2D 01"
+    assert_cc :nux_looper, :drum_style_up, value: 1, bytes: "B6 31 01"
+    assert_cc :nux_looper, :drum_level_up, value: 64, bytes: "B6 33 40"
+  end
+end

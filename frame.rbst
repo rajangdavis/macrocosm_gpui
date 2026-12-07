@@ -1,0 +1,174 @@
+# Part of macrocosm.rbst: MiksKS hardware FUI console frame — clickable left & right control rails,
+# narrow responsive header, and full-bleed schematic backdrop. Tints all 12 MiksKS vector greebles
+# live across BIO / TOKYO / ORBITAL console modes and DARK / LIGHT appearances.
+
+fragment dsl: :ui do
+  # One tactile blade switch in the side rails: highlighted in @accent/@accent_ink when active.
+  partial :fui_blade do |label, active, action|
+    row :w_full, :items_center, :justify_center, :cursor_pointer, h: 28, px: 2, rounded: :radius,
+        bg: (active ? @accent : @recess), color: (active ? @accent_ink : @foreground),
+        border: 1, border_color: (active ? @accent : @border_strong), transition: 150,
+        hover: { bg: (active ? @accent : @hover_bg), border_color: @accent }, on_click: action do
+      text label, font: @font_hud, text_size: :xs, weight: :bold
+    end
+  end
+
+  # Compact horizontal pill blade for the narrow responsive bar (< 1240px).
+  partial :fui_chip do |label, active, action|
+    row :flex_none, :items_center, :justify_center, :cursor_pointer, h: 28, px: 2, rounded: :radius,
+        bg: (active ? @accent : @recess), color: (active ? @accent_ink : @foreground),
+        border: 1, border_color: (active ? @accent : @border_strong), transition: 150,
+        hover: { bg: (active ? @accent : @hover_bg), border_color: @accent }, on_click: action do
+      text label, font: @font_hud, text_size: :xs, weight: :bold
+    end
+  end
+
+  # Left MiksKS Control Rail (112px wide): console mode bank, appearance toggle, mode-specific greebles.
+  partial :fui_left_rail do
+    column :flex_none, :h_full, :justify_between, w: 112, px: 2, py: 2, gap: 3, bg: @panel,
+           border_r: 1, border_color: @border_strong do
+      column :w_full, gap: 3 do
+        row :w_full, :items_center do
+          svg "art/greebles/mk-corner-tl.svg", size: 16, color: @border_strong
+        end
+
+        column :w_full, gap: 1, pt: 2, border_t: 1, border_color: @border_hairline do
+          fui_blade "BIO", @console_mode == "bio", [:set_console_mode, "bio"]
+          fui_blade "TOKYO", @console_mode == "tokyo", [:set_console_mode, "tokyo"]
+          fui_blade "ORBITAL", @console_mode == "orbital", [:set_console_mode, "orbital"]
+        end
+
+        column :w_full, gap: 1, pt: 2, border_t: 1, border_color: @border_hairline do
+          fui_blade (@appearance == "dark" ? "DARK" : "LIGHT"), @appearance == "light", :toggle_appearance
+        end
+      end
+
+      column :w_full, :flex_1, :items_center, :justify_center, gap: 3, py: 2 do
+        if @console_mode == "bio"
+          svg "art/greebles/mk-spine-rail.svg", w: 24, h: 180, color: @border_strong
+          svg "art/greebles/mk-meter.svg", w: 84, h: 36, color: @accent
+        end
+        if @console_mode == "tokyo"
+          svg "art/greebles/mk-app-vernier.svg", w: 32, h: 196, color: @border_strong
+          svg "art/greebles/mk-meter.svg", w: 84, h: 36, color: @accent
+        end
+        if @console_mode == "orbital"
+          svg "art/greebles/mk-astrolabe.svg", w: 78, h: 78, color: @accent
+          svg "art/greebles/mk-spine-rail.svg", w: 24, h: 116, color: @border_strong
+        end
+      end
+
+      row :w_full, :items_end, :justify_end, pt: 2, border_t: 1, border_color: @border_hairline do
+        svg "art/greebles/mk-corner-br.svg", size: 16, color: @border_strong
+      end
+    end
+  end
+
+  # Right MiksKS Control Rail (112px wide): deck navigation, ALL OFF signal switch, mode greebles, MIDI bus readout.
+  partial :fui_right_rail do
+    column :flex_none, :h_full, :justify_between, w: 112, px: 2, py: 2, gap: 3, bg: @panel,
+           border_l: 1, border_color: @border_strong do
+      column :w_full, gap: 3 do
+        row :w_full, :items_center, :justify_end do
+          svg "art/greebles/mk-reticle.svg", size: 26, color: @accent
+        end
+
+        column :w_full, gap: 1, pt: 2, border_t: 1, border_color: @border_hairline do
+          fui_blade "PEDALS", @page != "macros", [:show_page, "pedals"]
+          fui_blade "MACROS", @page == "macros", [:show_page, "macros"]
+          fui_blade "MENU", @menu == "menu", [:show_menu, "menu"]
+          if @slot != 5
+            fui_blade "PRESETS", @menu == "presets", [:show_menu, "presets"]
+          end
+          if @slot == 5
+            row :w_full, :items_center, :justify_center, h: 28, px: 2, rounded: :radius,
+                bg: @recess, border: 1, border_color: @border_hairline, color: @muted_foreground do
+              text "PC #{@mobius_number}", font: @font_mono_ui, text_size: :xs
+            end
+          end
+        end
+
+        column :w_full, gap: 1, pt: 2, border_t: 1, border_color: @border_hairline do
+          row :w_full, :items_center, :justify_center, :cursor_pointer, h: 28, px: 2, rounded: :radius,
+              bg: @recess, border: 1, border_color: @signal, color: @signal, transition: 150,
+              hover: { bg: @signal, color: @accent_ink }, on_click: :all_off do
+            text "ALL OFF", font: @font_hud, text_size: :xs, weight: :bold
+          end
+        end
+      end
+
+      column :w_full, :flex_1, :items_center, :justify_center, gap: 3, py: 2 do
+        if @console_mode == "bio"
+          svg "art/greebles/mk-circuit-bus.svg", w: 88, h: 24, color: @border_strong
+          svg "art/greebles/mk-app-scope.svg", w: 88, h: 30, color: @accent
+          svg "art/greebles/mk-seal.svg", w: 44, h: 44, color: @border_strong
+        end
+        if @console_mode == "tokyo"
+          svg "art/greebles/mk-truss-long.svg", w: 88, h: 14, color: @border_strong
+          svg "art/greebles/mk-app-scope.svg", w: 88, h: 30, color: @accent
+          svg "art/greebles/mk-reticle.svg", w: 44, h: 44, color: @border_strong
+        end
+        if @console_mode == "orbital"
+          svg "art/greebles/mk-app-radar.svg", w: 78, h: 78, color: @accent
+          svg "art/greebles/mk-seal.svg", w: 44, h: 44, color: @border_strong
+        end
+      end
+
+      column :w_full, gap: 1, pt: 2, border_t: 1, border_color: @border_hairline do
+        text "MC8 #{@mc8_channel}", font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+        text "ML #{@ml10x_channel}", font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+        if @nux_channel > 0
+          text "NUX #{@nux_channel}", font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+        end
+      end
+    end
+  end
+
+  # Narrow responsive console header (window_width < 1240).
+  partial :fui_narrow_bar do
+    row :w_full, :flex_wrap, :items_center, :justify_between, gap: 2, px: 2, py: 2,
+        bg: @panel, border_b: 1, border_color: @border_strong do
+      row :items_center, gap: 1 do
+        fui_chip @mode_label, false, :cycle_console_mode
+        fui_chip (@appearance == "dark" ? "DARK" : "LIGHT"), @appearance == "light", :toggle_appearance
+      end
+      row :items_center, gap: 1 do
+        fui_chip (@page == "macros" ? "PEDALS" : "MACROS"), @page == "macros", [:show_page, (@page == "macros" ? "pedals" : "macros")]
+        fui_chip "MENU", @menu == "menu", [:show_menu, "menu"]
+        row :flex_none, :items_center, :justify_center, :cursor_pointer, h: 28, px: 2, rounded: :radius,
+            bg: @recess, border: 1, border_color: @signal, color: @signal, transition: 150,
+            hover: { bg: @signal, color: @accent_ink }, on_click: :all_off do
+          text "ALL OFF", font: @font_hud, text_size: :xs, weight: :bold
+        end
+      end
+    end
+  end
+
+  # Full-bleed cybernetic schematic backdrop rendered behind the workspace at drafting-line opacities.
+  # Never intercepts pointer input (placed behind the foreground stage with no mouse handlers).
+  partial :fui_bg_greebles do
+    div :absolute, :overflow_hidden, left: 0, top: 0, right: 0, bottom: 0 do
+      if @console_mode == "bio"
+        svg "art/greebles/mk-circuit-bus.svg", :absolute, left: 16, top: 14, w: 320, h: 82, opacity: 22, color: @border_strong
+        svg "art/greebles/mk-reticle.svg", :absolute, right: 24, top: 18, size: 190, opacity: 14, color: @accent
+        svg "art/greebles/mk-app-scope.svg", :absolute, left: 18, bottom: 16, w: 380, h: 126, opacity: 16, color: @accent
+        svg "art/greebles/mk-circuit-bus.svg", :absolute, right: 20, bottom: 18, w: 300, h: 78, opacity: 22, color: @border_strong
+        svg "art/greebles/mk-spine-rail.svg", :absolute, left: 8, top: 280, w: 28, h: 280, opacity: 18, color: @border_strong
+      end
+      if @console_mode == "tokyo"
+        svg "art/greebles/mk-truss-long.svg", :absolute, left: 24, top: 12, w: 760, h: 24, opacity: 22, color: @border_strong
+        svg "art/greebles/mk-truss-long.svg", :absolute, right: 24, bottom: 12, w: 760, h: 24, opacity: 22, color: @border_strong
+        svg "art/greebles/mk-app-vernier.svg", :absolute, right: 12, top: 180, w: 44, h: 340, opacity: 20, color: @border_strong
+        svg "art/greebles/mk-meter.svg", :absolute, left: 24, bottom: 48, w: 190, h: 80, opacity: 14, color: @accent
+        svg "art/greebles/mk-corner-tl.svg", :absolute, left: 14, top: 14, size: 88, opacity: 16, color: @accent
+        svg "art/greebles/mk-corner-br.svg", :absolute, right: 14, bottom: 14, size: 88, opacity: 16, color: @accent
+      end
+      if @console_mode == "orbital"
+        svg "art/greebles/mk-app-radar.svg", :absolute, right: 20, top: 16, size: 280, opacity: 16, color: @accent
+        svg "art/greebles/mk-astrolabe.svg", :absolute, left: 20, bottom: 18, size: 230, opacity: 18, color: @border_strong
+        svg "art/greebles/mk-seal.svg", :absolute, left: 24, top: 20, size: 112, opacity: 18, color: @border_strong
+        svg "art/greebles/mk-truss-long.svg", :absolute, right: 24, bottom: 20, w: 680, h: 20, opacity: 18, color: @border_strong
+      end
+    end
+  end
+end

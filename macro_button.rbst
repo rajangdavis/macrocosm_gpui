@@ -1,0 +1,14 @@
+fragment dsl: :ui do
+  # Part of macrocosm.rbst: a macro's recall blade on the macros page, `tall` px high.
+  # Flat FUI hardware blade matching the console frame: highlighted in @accent/@accent_ink when active.
+  partial :macro_name do |name, tall|
+    row :w_full, :items_center, :cursor_pointer, h: tall, px: 4, rounded: :radius,
+        border: 1, border_color: (name == @macro_name ? @accent : @border_strong),
+        bg: (name == @macro_name ? @accent : @panel),
+        color: (name == @macro_name ? @accent_ink : @foreground),
+        transition: 150, hover: { bg: (name == @macro_name ? @accent : @hover_bg), border_color: @accent },
+        on_click: [:recall_macro, name] do
+      text name.upcase, font: @font_display, text_size: :lg, weight: :bold
+    end
+  end
+end

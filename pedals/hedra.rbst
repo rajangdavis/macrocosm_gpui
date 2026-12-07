@@ -1,0 +1,108 @@
+fragment dsl: :ui do
+  # Part of macrocosm.rbst: the Hedra pedal page — five knobs across the top; the three switches down the left; beside
+  # them four columns, each pitch over its time division and Pitch Corr./Glide over Delay Mode's pads; and Tap, the logo
+  # and Bypass along the bottom.
+  view :HedraPage do
+    # Wide (macrocosm.rbst): full pedal layout. Narrow: compact knobs wrapping across the panel, the pads and switches
+    # under them, and the bottom row without the logo.
+    column :w_full, :flex_1, with: { ring: @on_body, cap: @panel, accent: @accent, hairline: @border_strong, art: @art, ink: @ink, paper: @paper } do
+      if window_width >= 1240
+        column :w_full, :flex_1, :justify_between, gap: 4 do
+          # The top two rows as one block, 48px apart on every pedal (Ottobit Jr's spacing): the rows below spread over
+          # the rest of the panel.
+          column :w_full, gap: 12 do
+            row :w_full, :justify_between do
+              cc_knob 22, "Scale Type"
+              cc_knob 16, "Key", dial: "key.svg", dx: -3, dy: -22, dw: 137, dh: 116
+              cc_knob 17, "Micro Tune", big: false, dial: "micro_tune.svg", dx: 18, dy: -10, dw: 80, dh: 76
+              cc_knob 18, "Mix"
+              cc_knob 24, "Delay Feedback"
+            end
+            # The second row on the other pedals' grid (five little-knob columns, 132 wide, 24px in): the switches in the
+            # first column (two 60px pads and their gap are 132), then each pitch over its time division, and Pitch
+            # Corr./Glide over Delay Mode, each 64px under (matching the other pedals' third row gap). The switches and Delay Mode's pads sit 16px further out than their columns,
+            # clear of the pitch dials' scales.
+            row :w_full, :items_start, :justify_between, px: 6 do
+              column :items_center, :relative, :flex_none, w: 132, gap: 4, left: -16 do
+                extra_switch 31, "Volume Swell Enable"
+                cc_switch 9, 22, "Halfspeed Enable"
+                cc_switch 30, 24, "Pitch Control Smoothing"
+              end
+              column :items_center, :flex_none, w: 132, gap: 16 do
+                cc_knob 19, "Pitch 1", big: false, dial: "pitch.svg", dx: 1, dy: -20, dw: 114, dh: 88
+                cc_knob 25, "Time Division 1", big: false
+              end
+              column :items_center, :flex_none, w: 132, gap: 16 do
+                cc_knob 20, "Pitch 2", big: false, dial: "pitch.svg", dx: 1, dy: -20, dw: 114, dh: 88
+                cc_knob 26, "Time Division 2", big: false
+              end
+              column :items_center, :flex_none, w: 132, gap: 16 do
+                cc_knob 21, "Pitch 3", big: false, dial: "pitch.svg", dx: 1, dy: -20, dw: 114, dh: 88
+                cc_knob 27, "Time Division 3", big: false
+              end
+              column :items_center, :flex_none, w: 132, gap: 16 do
+                cc_knob 23, "Pitch Corr./Glide", big: false
+                column :items_center, :relative, gap: 2, left: 16 do
+                  row gap: 2 do
+                    cc_pad 29, 23, "Series+\nPFdbk", 0, 0, 31, wrap: true, wide: 80
+                    cc_pad 29, 23, "Series", 63, 32, 63, wrap: true, wide: 80
+                  end
+                  row gap: 2 do
+                    cc_pad 29, 23, "Dual+\nCFdbk", 95, 64, 95, wrap: true, wide: 80
+                    cc_pad 29, 23, "Dual", 127, 96, 127, wrap: true, wide: 80
+                  end
+                  text "DELAY MODE", text_size: :xs
+                end
+              end
+            end
+          end
+          row :w_full, :items_end, :justify_center do
+            tap_pad
+            logo dx: 28, w: 235, h: 175
+            bypass
+          end
+        end
+      end
+      if window_width < 1240
+        # Narrow: every control but Tap (or Swell) and Bypass a knob on one grid (a switch or a choice turns through its
+        # values, its label naming the one it is on), then those two along the bottom.
+        column :w_full, :flex_1, :items_center, :justify_between, gap: 3 do
+          # The knobs on a grid of 104px cells 12px apart, as many columns as fit the panel's inside (the pedal, the
+          # window up to 872px, less padding and up to 4px of rounding: 52px over the 760 tier, 20 under it; plus one
+          # gap), the last row from the left, so columns line up.
+          row :flex_wrap, gap: 3, w: (((window_width >= 760 ? window_width.min(872) - 40 : window_width - 8) / 116) * 116 - 12).max(104) do
+            cc_knob 22, "Scale Type"
+            cc_knob 16, "Key", dial: "key.svg", dx: -3, dy: -22, dw: 137, dh: 116
+            cc_knob 17, "Micro Tune", big: false, dial: "micro_tune.svg", dx: 18, dy: -10, dw: 80, dh: 76
+            cc_knob 18, "Mix"
+            cc_knob 24, "Delay Feedback"
+            cc_knob 19, "Pitch 1", big: false, dial: "pitch.svg", dx: 1, dy: -20, dw: 114, dh: 88
+            cc_knob 20, "Pitch 2", big: false, dial: "pitch.svg", dx: 1, dy: -20, dw: 114, dh: 88
+            cc_knob 21, "Pitch 3", big: false, dial: "pitch.svg", dx: 1, dy: -20, dw: 114, dh: 88
+            cc_knob 23, "Pitch Corr./Glide", big: false
+            cc_knob 25, "Time Division 1", big: false
+            cc_knob 26, "Time Division 2", big: false
+            cc_knob 27, "Time Division 3", big: false
+            extra_knob 31, "Volume Swell\n#{Meris.byte(@extras, @slot) >= 64 ? "On" : "Off"}"
+            choice_knob 9, 22, "Halfspeed\n#{Meris.at(@sysex, @slot, 22) >= 64 ? "On" : "Off"}"
+            choice_knob 30, 24, "Smoothing\n#{Meris.at(@sysex, @slot, 24) >= 64 ? "On" : "Off"}"
+            choice_knob 29, 23, "Delay Mode\n#{Meris.at(@sysex, @slot, 23) <= 31 ? "Series+PFdbk" : (Meris.at(@sysex, @slot, 23) <= 63 ? "Series" : (Meris.at(@sysex, @slot, 23) <= 95 ? "Dual+CFdbk" : "Dual"))}"
+            # The expression pedal and the tempo too.
+            knob value: @expression, label: "Expression", big: false, compact: true, on_change: :set_expression
+            knob value: Meris.at(@sysex, @slot, 25), label: "Tempo", big: false, compact: true, on_change: [:choose, 15, 25]
+          end
+          row :w_full, :items_end, :justify_between do
+            tap_pad
+            # The logo stays on medium windows; at phone width there is no room.
+            if window_width >= 760
+              logo dx: 28, w: 235, h: 175
+            end
+            bypass
+          end
+
+
+        end
+      end
+    end
+  end
+end

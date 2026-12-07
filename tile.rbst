@@ -1,0 +1,58 @@
+fragment dsl: :ui do
+  # Part of macrocosm.rbst: a pedal's tile, a `size` square (its frame is the use site's: pedal_tile) with its
+  # pedal's picture (art/tile_*.svg, borderless tile art) drawn in the middle. Selecting a pedal sweeps an active
+  # highlight layer smoothly left-to-right across the tile with the inverted picture clipped inside it, and drains
+  # smoothly back to the left when another pedal is chosen. Pressing it emits 1 (the use site names the pedal).
+  component :Tile do
+    prop :art, :string
+    prop :chosen, :bool
+    prop :size, :i64, default: 146
+    # The picture's size, in percent of the tile (the narrow layout's tiles draw theirs larger).
+    prop :fill, :i64, default: 58
+    # Pixels wider than tall (0 or 1: the narrow layout spreads the window's last few pixels across its tiles).
+    prop :wide, :i64, default: 0
+    # Its colours: the tile (`paper`), the picture (`ink`), and optional FUI active highlight (`accent` / `accent_ink`).
+    prop :paper, :i64, default: 0xffffff
+    prop :ink, :i64, default: 0x000000
+    prop :accent, :i64, default: 0
+    prop :accent_ink, :i64, default: 0
+    emits :i64
+
+    on_mouse_down do |x, y|
+      emit 1
+    end
+
+    # The picture's size, and its offset in the tile.
+    computed :pic, :i64 do
+      size * fill / 100
+    end
+    computed :inset, :i64 do
+      (size - pic) / 2
+    end
+    computed :inset_x, :i64 do
+      (size + wide - pic) / 2
+    end
+    # The clipped wipe width: full tile width while chosen, draining back to 0 on the left when unselected.
+    computed :fill_w, :i64 do
+      chosen ? size + wide : 0
+    end
+    computed :fill_color, :i64 do
+      accent != 0 ? accent : ink
+    end
+    computed :chosen_fg, :i64 do
+      accent != 0 ? accent_ink : paper
+    end
+
+    div :relative, :overflow_hidden, :cursor_pointer, w: size + wide, h: size, bg: paper do
+      div :absolute, left: inset_x, top: inset do
+        svg art, size: pic, color: ink
+      end
+      div :absolute, :overflow_hidden, left: 0, top: 0, w: fill_w, h: size, bg: fill_color,
+          transition: { ms: 260, ease: :ease_out } do
+        div :absolute, left: inset_x, top: inset do
+          svg art, size: pic, color: chosen_fg
+        end
+      end
+    end
+  end
+end

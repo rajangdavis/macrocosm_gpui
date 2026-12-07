@@ -1,0 +1,4 @@
+<svg width="87" height="87" viewBox="0 0 87 87" xmlns="http://www.w3.org/2000/svg">
+  <!-- Knob pointer on an 87px disc: 10px wide, 14px long, its point 0.5px in from the rim, at 12 o'clock. -->
+  <polygon points="43.5,0.5 48.5,14.5 38.5,14.5" fill="white"/>
+</svg>

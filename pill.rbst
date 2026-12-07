@@ -1,0 +1,70 @@
+fragment dsl: :ui do
+  # Part of macrocosm.rbst: a pad control — a square-cornered box with a 3px `ink` border. Pressed, it emits
+  # `value`; it shows as chosen while `current` is in low..high (a pedal reads a range of values as one choice: Filter
+  # Type's BP is 5-32), or, without a range, at exactly `value`. Chosen, it is filled with `ink` and lettered in `paper`;
+  # otherwise the reverse. `size` makes it a square (Tap).
+  component :Pill do
+    prop :label, :string
+    prop :value, :i64, default: 127
+    prop :current, :i64, default: -1
+    prop :low, :i64, default: -1
+    prop :high, :i64, default: -1
+    prop :size, :i64, default: 60
+    # Minimum width, so a choice's pads match (such as Mercury7's Algorithm and Ottobit Jr's Sequencer Type).
+    prop :wide, :i64, default: 0
+    # Nearly square, wrapping its label at word breaks, as on Hedra's Delay Mode pads (12px wider than `size` to give
+    # the monospace font room to wrap); otherwise it widens to fit.
+    prop :wrap, :bool, default: false
+    prop :ink, :i64
+    prop :paper, :i64
+    emits :i64
+
+    # Where it was last pressed (the ripple's centre; its middle until then), and whether the button is still down.
+    state :pressed, :bool, default: false
+    state :rx, :i64, default: 0
+    state :ry, :i64, default: 0
+    state :down, :bool, default: false
+
+    on_mouse_down do |x, y|
+      @pressed = true
+      @rx = x.round
+      @ry = y.round
+      @down = true
+      emit value
+    end
+
+    on_mouse_up do |x, y|
+      @down = false
+    end
+
+    computed :chosen, :bool do
+      low >= 0 ? current >= low && current <= high : current == value
+    end
+    # Its width before the label widens it (the ripple's middle until the first press).
+    computed :box_w, :i64 do
+      wide > size ? wide : size
+    end
+    # The ripple: an `ink` disc spreading from the press point while the pad is chosen (or held, for Tap, which is never
+    # chosen), and shrinking back to it when it is not. Its radius reaches past every corner (width + height).
+    computed :reach, :i64 do
+      chosen || @down ? box_w + size + 24 : 0
+    end
+    # Under the mouse, an unchosen pad tints a fifth of the way from paper to ink (channel by channel, so it holds on
+    # every enclosure); the hover tint switches at once.
+    computed :tint, :i64 do
+      ((paper / 65536 % 256 * 4 + ink / 65536 % 256) / 5) * 65536 + ((paper / 256 % 256 * 4 + ink / 256 % 256) / 5) * 256 +
+        (paper % 256 * 4 + ink % 256) / 5
+    end
+
+    # Crisp 2px beveled hardware pad with clean hairline framing and smooth ripple fill.
+    div :relative do
+      column :relative, :overflow_hidden, :items_center, :justify_center, :cursor_pointer, min_w: box_w,
+             max_w: (wrap ? (wide > size ? wide : size + 12) : 400), h: size, px: 2, rounded: :radius, border: 2,
+             border_color: ink, bg: paper, color: (chosen || @down ? paper : ink), transition: 200, hover: { bg: tint } do
+        div :absolute, left: (@pressed ? @rx : box_w / 2) - reach, top: (@pressed ? @ry : size / 2) - reach, size: reach * 2,
+            rounded: :full, bg: ink, transition: { ms: 260, ease: :ease_out }
+        text label.upcase, text_size: :xs
+      end
+    end
+  end
+end

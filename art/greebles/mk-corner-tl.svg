@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#000000" stroke-width="1.3">
+  <!-- 01/02_greebles_vector_pack: industrial top-left corner L-bracket with chamfered gusset & crosshairs -->
+  <path d="M 2 58 L 2 2 L 58 2" stroke-width="2.2"/>
+  <path d="M 10 54 L 10 18 L 18 10 L 54 10" stroke-width="1.15"/>
+  <path d="M 18 2 L 18 10 M 2 18 L 10 18" stroke-width="1"/>
+  <polygon points="2,2 14,2 2,14" fill="#000000" stroke="none"/>
+  <!-- Alignment crosshairs & bolt register dots -->
+  <line x1="22" y1="22" x2="36" y2="22" stroke-width="0.95"/>
+  <line x1="22" y1="22" x2="22" y2="36" stroke-width="0.95"/>
+  <circle cx="29" cy="29" r="4.5" stroke-width="1"/>
+  <circle cx="29" cy="29" r="1.5" fill="#000000" stroke="none"/>
+  <circle cx="48" cy="18" r="2" fill="#000000" stroke="none"/>
+  <circle cx="18" cy="48" r="2" fill="#000000" stroke="none"/>
+  <path d="M 38 10 L 38 6 M 44 10 L 44 6 M 50 10 L 50 6" stroke-width="0.9"/>
+  <path d="M 10 38 L 6 38 M 10 44 L 6 44 M 10 50 L 6 50" stroke-width="0.9"/>
+</svg>

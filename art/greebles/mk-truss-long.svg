@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 32" fill="none" stroke="#000000" stroke-width="1">
+  <!-- 16/05_greebles_vector_pack: full-width 12-bay bridge rail with calibration ticks -->
+  <path d="M 8 4 L 2 4 L 2 24 L 8 24 M 952 4 L 958 4 L 958 24 L 952 24" stroke-width="1.35"/>
+  <rect x="10" y="10" width="8" height="8" fill="#000000" stroke="none"/>
+  <rect x="942" y="10" width="8" height="8" fill="#000000" stroke="none"/>
+  <line x1="24" y1="4" x2="936" y2="4" stroke-width="1.25"/>
+  <line x1="24" y1="24" x2="936" y2="24" stroke-width="1.25"/>
+  <line x1="24" y1="14" x2="936" y2="14" stroke-width="0.65" stroke-dasharray="4 6" opacity="0.65"/>
+  <line x1="24" y1="4" x2="24" y2="24"/>
+  <line x1="24" y1="4" x2="100" y2="24" stroke-width="0.9"/>
+  <line x1="100" y1="4" x2="24" y2="24" stroke-width="0.9"/>
+  <circle cx="24" cy="14" r="2" fill="#000000" stroke="none"/>
+  <line x1="100" y1="4" x2="100" y2="24"/>
+  <line x1="100" y1="24" x2="138" y2="4" stroke-width="0.95"/>
+  <line x1="138" y1="4" x2="176" y2="24" stroke-width="0.95"/>
+  <rect x="136" y="12" width="4" height="4" fill="#000000" stroke="none"/>
+  <line x1="176" y1="4" x2="176" y2="24"/>
+  <line x1="176" y1="4" x2="252" y2="24" stroke-width="0.9"/>
+  <line x1="252" y1="4" x2="176" y2="24" stroke-width="0.9"/>
+  <line x1="252" y1="4" x2="252" y2="24"/>
+  <line x1="252" y1="24" x2="290" y2="4" stroke-width="0.95"/>
+  <line x1="290" y1="4" x2="328" y2="24" stroke-width="0.95"/>
+  <rect x="288" y="12" width="4" height="4" fill="#000000" stroke="none"/>
+  <circle cx="252" cy="14" r="2" fill="#000000" stroke="none"/>
+  <line x1="328" y1="4" x2="328" y2="24"/>
+  <line x1="328" y1="4" x2="404" y2="24" stroke-width="0.9"/>
+  <line x1="404" y1="4" x2="328" y2="24" stroke-width="0.9"/>
+  <line x1="404" y1="4" x2="404" y2="24"/>
+  <line x1="404" y1="24" x2="442" y2="4" stroke-width="0.95"/>
+  <line x1="442" y1="4" x2="480" y2="24" stroke-width="0.95"/>
+  <rect x="440" y="12" width="4" height="4" fill="#000000" stroke="none"/>
+  <line x1="480" y1="4" x2="480" y2="24"/>
+  <line x1="480" y1="4" x2="556" y2="24" stroke-width="0.9"/>
+  <line x1="556" y1="4" x2="480" y2="24" stroke-width="0.9"/>
+  <circle cx="480" cy="14" r="2" fill="#000000" stroke="none"/>
+  <line x1="556" y1="4" x2="556" y2="24"/>
+  <line x1="556" y1="24" x2="594" y2="4" stroke-width="0.95"/>
+  <line x1="594" y1="4" x2="632" y2="24" stroke-width="0.95"/>
+  <rect x="592" y="12" width="4" height="4" fill="#000000" stroke="none"/>
+  <line x1="632" y1="4" x2="632" y2="24"/>
+  <line x1="632" y1="4" x2="708" y2="24" stroke-width="0.9"/>
+  <line x1="708" y1="4" x2="632" y2="24" stroke-width="0.9"/>
+  <line x1="708" y1="4" x2="708" y2="24"/>
+  <line x1="708" y1="24" x2="746" y2="4" stroke-width="0.95"/>
+  <line x1="746" y1="4" x2="784" y2="24" stroke-width="0.95"/>
+  <rect x="744" y="12" width="4" height="4" fill="#000000" stroke="none"/>
+  <circle cx="708" cy="14" r="2" fill="#000000" stroke="none"/>
+  <line x1="784" y1="4" x2="784" y2="24"/>
+  <line x1="784" y1="4" x2="860" y2="24" stroke-width="0.9"/>
+  <line x1="860" y1="4" x2="784" y2="24" stroke-width="0.9"/>
+  <line x1="860" y1="4" x2="860" y2="24"/>
+  <line x1="860" y1="24" x2="898" y2="4" stroke-width="0.95"/>
+  <line x1="898" y1="4" x2="936" y2="24" stroke-width="0.95"/>
+  <rect x="896" y="12" width="4" height="4" fill="#000000" stroke="none"/>
+  <line x1="936" y1="4" x2="936" y2="24"/>
+  <line x1="24" y1="26" x2="24" y2="31" stroke-width="0.85"/>
+  <line x1="43" y1="26" x2="43" y2="28.5" stroke-width="0.85"/>
+  <line x1="62" y1="26" x2="62" y2="28.5" stroke-width="0.85"/>
+  <line x1="81" y1="26" x2="81" y2="28.5" stroke-width="0.85"/>
+  <line x1="100" y1="26" x2="100" y2="31" stroke-width="0.85"/>
+  <line x1="119" y1="26" x2="119" y2="28.5" stroke-width="0.85"/>
+  <line x1="138" y1="26" x2="138" y2="28.5" stroke-width="0.85"/>
+  <line x1="157" y1="26" x2="157" y2="28.5" stroke-width="0.85"/>
+  <line x1="176" y1="26" x2="176" y2="31" stroke-width="0.85"/>
+  <line x1="195" y1="26" x2="195" y2="28.5" stroke-width="0.85"/>
+  <line x1="214" y1="26" x2="214" y2="28.5" stroke-width="0.85"/>
+  <line x1="233" y1="26" x2="233" y2="28.5" stroke-width="0.85"/>
+  <line x1="252" y1="26" x2="252" y2="31" stroke-width="0.85"/>
+  <line x1="271" y1="26" x2="271" y2="28.5" stroke-width="0.85"/>
+  <line x1="290" y1="26" x2="290" y2="28.5" stroke-width="0.85"/>
+  <line x1="309" y1="26" x2="309" y2="28.5" stroke-width="0.85"/>
+  <line x1="328" y1="26" x2="328" y2="31" stroke-width="0.85"/>
+  <line x1="347" y1="26" x2="347" y2="28.5" stroke-width="0.85"/>
+  <line x1="366" y1="26" x2="366" y2="28.5" stroke-width="0.85"/>
+  <line x1="385" y1="26" x2="385" y2="28.5" stroke-width="0.85"/>
+  <line x1="404" y1="26" x2="404" y2="31" stroke-width="0.85"/>
+  <line x1="423" y1="26" x2="423" y2="28.5" stroke-width="0.85"/>
+  <line x1="442" y1="26" x2="442" y2="28.5" stroke-width="0.85"/>
+  <line x1="461" y1="26" x2="461" y2="28.5" stroke-width="0.85"/>
+  <line x1="480" y1="26" x2="480" y2="31" stroke-width="0.85"/>
+  <line x1="499" y1="26" x2="499" y2="28.5" stroke-width="0.85"/>
+  <line x1="518" y1="26" x2="518" y2="28.5" stroke-width="0.85"/>
+  <line x1="537" y1="26" x2="537" y2="28.5" stroke-width="0.85"/>
+  <line x1="556" y1="26" x2="556" y2="31" stroke-width="0.85"/>
+  <line x1="575" y1="26" x2="575" y2="28.5" stroke-width="0.85"/>
+  <line x1="594" y1="26" x2="594" y2="28.5" stroke-width="0.85"/>
+  <line x1="613" y1="26" x2="613" y2="28.5" stroke-width="0.85"/>
+  <line x1="632" y1="26" x2="632" y2="31" stroke-width="0.85"/>
+  <line x1="651" y1="26" x2="651" y2="28.5" stroke-width="0.85"/>
+  <line x1="670" y1="26" x2="670" y2="28.5" stroke-width="0.85"/>
+  <line x1="689" y1="26" x2="689" y2="28.5" stroke-width="0.85"/>
+  <line x1="708" y1="26" x2="708" y2="31" stroke-width="0.85"/>
+  <line x1="727" y1="26" x2="727" y2="28.5" stroke-width="0.85"/>
+  <line x1="746" y1="26" x2="746" y2="28.5" stroke-width="0.85"/>
+  <line x1="765" y1="26" x2="765" y2="28.5" stroke-width="0.85"/>
+  <line x1="784" y1="26" x2="784" y2="31" stroke-width="0.85"/>
+  <line x1="803" y1="26" x2="803" y2="28.5" stroke-width="0.85"/>
+  <line x1="822" y1="26" x2="822" y2="28.5" stroke-width="0.85"/>
+  <line x1="841" y1="26" x2="841" y2="28.5" stroke-width="0.85"/>
+  <line x1="860" y1="26" x2="860" y2="31" stroke-width="0.85"/>
+  <line x1="879" y1="26" x2="879" y2="28.5" stroke-width="0.85"/>
+  <line x1="898" y1="26" x2="898" y2="28.5" stroke-width="0.85"/>
+  <line x1="917" y1="26" x2="917" y2="28.5" stroke-width="0.85"/>
+  <line x1="936" y1="26" x2="936" y2="31" stroke-width="0.85"/>
+</svg>

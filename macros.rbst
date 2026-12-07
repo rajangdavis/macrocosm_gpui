@@ -1,0 +1,211 @@
+# Part of macrocosm.rbst: the macros page, with an expression fader and tempo knob for the macro last pressed
+# (beside the panel when wide, compact knobs inside it when narrow). Your macros appear as large boxes that recall
+# every pedal in a macro at once, with PUSH, EDIT, CLONE and REMOVE beside each. Across the top: PEDALS (back to the
+# pedal), MAIN MENU, ALL OFF (bypasses every pedal that is on) and + MACRO (saves every active pedal's current state as
+# a new macro). Uses white boxes and 3px black frames matching the rest of the app chrome.
+
+fragment dsl: :ui do
+  # The macros, or a line saying how to make one, plus MC8 Pro / ML10X push status when set.
+  partial :macros_list do
+    column :w_full, gap: 3 do
+      if @ms_status != ""
+        text @ms_status.upcase, font: @font_mono_ui, text_size: :xs, color: @muted_foreground
+      end
+      if @macros.size == 0
+        text "NO MACROS YET — CLICK + MACRO TO SNAPSHOT ACTIVE PEDALS", font: @font_hud, text_size: :sm, color: @muted_foreground
+      end
+      if window_width >= 760
+        column :w_full, gap: 3 do
+          @macros.each do |m|
+            macro_row m
+          end
+        end
+      end
+      if window_width < 760
+        column :w_full, gap: 3 do
+          @macros.each do |m|
+            macro_row_narrow m
+          end
+        end
+      end
+    end
+  end
+
+  # Wide: unboxed hairline macro header and recessed macro deck matching the pedal stage (w x 772).
+  partial :macros_column do |w|
+    column gap: 3, w: w do
+      row :w_full, :items_center, :justify_between, gap: 3, h: 40, pb: 2,
+          border_b: 1, border_color: @border_hairline do
+        row :items_center, gap: 3, min_w: 0 do
+          text "MACROS", font: @font_display, text_size: :lg, weight: :bold, color: @foreground
+          text (@connected ? @port : "NO MIDI"), font: @font_mono_ui, text_size: :xs,
+               color: (@connected ? @muted_foreground : @signal)
+        end
+        row :flex_none, :items_center, gap: 2 do
+          row :items_center, :justify_center, :cursor_pointer, h: 30, px: 3, rounded: :radius,
+              border: 1, border_color: @border_strong, bg: @panel, color: @foreground, transition: 150,
+              hover: { bg: @hover_bg, border_color: @accent }, on_click: :paste_macro do
+            text "PASTE", font: @font_hud, text_size: :xs, weight: :bold
+          end
+          row :items_center, :justify_center, :cursor_pointer, h: 30, px: 3, rounded: :radius,
+              border: 1, border_color: @border_strong, bg: @panel, color: @foreground, transition: 150,
+              hover: { bg: @hover_bg, border_color: @accent }, on_click: :add_macro do
+            text "+ MACRO", font: @font_hud, text_size: :xs, weight: :bold
+          end
+        end
+      end
+      column :relative, :overflow_hidden, gap: 4, w: w, h: 772, p: 8, border: 1, border_color: @border_strong,
+             rounded: :radius, bg: @panel do
+        svg "art/greebles/mk-corner-tl.svg", :absolute, left: 6, top: 6, size: 20, opacity: 35, color: @foreground
+        svg "art/greebles/mk-corner-br.svg", :absolute, right: 6, bottom: 6, size: 20, opacity: 35, color: @foreground
+        column :w_full, :flex_1, min_h: 0, scroll: :y do
+          macros_list
+        end
+      end
+    end
+  end
+
+  # Wide: recessed FUI expression & tempo bay for the active macro.
+  partial :macro_expression_column do |length|
+    column :items_center, :flex_none, gap: 4, w: 146, p: 3, bg: @panel, border: 1, border_color: @border_strong,
+           rounded: :radius do
+      column :items_center, gap: 1 do
+        text "EXPRESSION", font: @font_hud, text_size: :xs, color: @muted_foreground
+        text "#{@macro_expression}", font: @font_mono_ui, text_size: :sm, weight: :bold, color: @accent
+      end
+      fader value: @macro_expression, on_change: :macro_set_expression, length: length, track: @border_strong,
+            recess: @recess, accent: @accent, thumb: @accent_ink
+      knob value: @macro_tempo, label: "Tempo", ring: @border_strong, cap: @panel,
+           accent: @accent, hairline: @border_strong, on_change: :macro_set_tempo
+      svg "art/greebles/mk-meter.svg", w: 96, h: 36, color: @border_strong
+    end
+  end
+
+  # Narrow: FUI header, action bar, expression/tempo knobs, and macro list.
+  partial :macros_stack do |w|
+    column gap: 2, w: w, min_h: window_height, bg: :background do
+      fui_narrow_bar
+      if window_width >= 760
+        row :w_full, gap: 2, px: 2 do
+          bar_action "PEDALS", [:show_page, "pedals"]
+          bar_button "MAIN MENU", "menu"
+          bar_action "ALL OFF", :all_off
+          bar_action "PASTE", :paste_macro
+          bar_action "+ MACRO", :add_macro
+        end
+      end
+      if window_width < 760
+        row :w_full, gap: 2, px: 2 do
+          bar_action "PEDALS", [:show_page, "pedals"]
+          bar_button "MAIN MENU", "menu"
+        end
+        row :w_full, gap: 2, px: 2 do
+          bar_action "ALL OFF", :all_off
+          bar_action "PASTE", :paste_macro
+          bar_action "+ MACRO", :add_macro
+        end
+      end
+      column :flex_1, gap: 4, w: w, p: (window_width >= 760 ? 20 : 8), bg: @panel, border_t: 1, border_color: @border_strong do
+        row :w_full, :justify_center, gap: 8 do
+          knob value: @macro_expression, label: "Expression", big: false, compact: true,
+               ring: @border_strong, cap: @panel, accent: @accent, hairline: @border_strong,
+               on_change: :macro_set_expression
+          knob value: @macro_tempo, label: "Tempo", big: false, compact: true,
+               ring: @border_strong, cap: @panel, accent: @accent, hairline: @border_strong,
+               on_change: :macro_set_tempo
+        end
+        macros_list
+      end
+    end
+  end
+
+  # One macro row: recall blade + PUSH, EDIT, CLONE, REMOVE (with SURE? YES/NO).
+  view :MacroRow, row: :macros do |m|
+    row :w_full, :items_center, h: 68, gap: 2 do
+      div :flex_1, min_w: 0 do
+        macro_name m.name, 68
+      end
+      row :flex_none, :items_center, :justify_center, :h_full, :cursor_pointer, px: 3, rounded: :radius,
+          border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+          hover: { bg: @hover_bg, border_color: @accent }, on_click: [:push_macro, m.name] do
+        text "PUSH #{m.mc8}", font: @font_mono_ui, text_size: :xs, weight: :bold
+      end
+      row :flex_none, :items_center, :justify_center, :h_full, :cursor_pointer, px: 3, rounded: :radius,
+          border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+          hover: { bg: @hover_bg, border_color: @accent }, on_click: [:edit_macro, m.name] do
+        text "EDIT", font: @font_hud, text_size: :xs
+      end
+      row :flex_none, :items_center, :justify_center, :h_full, :cursor_pointer, px: 3, rounded: :radius,
+          border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+          hover: { bg: @hover_bg, border_color: @accent }, on_click: [:clone_macro, m.name] do
+        text "CLONE", font: @font_hud, text_size: :xs
+      end
+      if @confirm_remove != m.name
+        row :flex_none, :items_center, :justify_center, :h_full, :cursor_pointer, px: 3, rounded: :radius,
+            border: 1, border_color: @signal, bg: @recess, color: @signal,
+            hover: { bg: @signal, color: @accent_ink }, on_click: [:ask_remove, m.name] do
+          text "REMOVE", font: @font_hud, text_size: :xs
+        end
+      end
+      if @confirm_remove == m.name
+        text "SURE?", :flex_none, font: @font_hud, text_size: :xs, color: @signal
+        row :flex_none, :items_center, :justify_center, :h_full, :cursor_pointer, px: 3, rounded: :radius,
+            border: 1, border_color: @signal, bg: @recess, color: @signal,
+            hover: { bg: @signal, color: @accent_ink }, on_click: [:remove_macro, m.name] do
+          text "YES", font: @font_hud, text_size: :xs, weight: :bold
+        end
+        row :flex_none, :items_center, :justify_center, :h_full, :cursor_pointer, px: 3, rounded: :radius,
+            border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+            hover: { bg: @hover_bg, border_color: @accent }, on_click: :keep_macro do
+          text "NO", font: @font_hud, text_size: :xs
+        end
+      end
+    end
+  end
+
+  # Narrow macro row: full-width recall blade + action row underneath.
+  view :MacroRowNarrow, row: :macros do |m|
+    column :w_full, h: 120, gap: 2 do
+      macro_name m.name, 64
+      row :w_full, h: 48, gap: 2 do
+        if @confirm_remove != m.name
+          row :flex_1, :items_center, :justify_center, :h_full, :cursor_pointer, rounded: :radius,
+              border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+              hover: { bg: @hover_bg, border_color: @accent }, on_click: [:push_macro, m.name] do
+            text "PUSH #{m.mc8}", font: @font_mono_ui, text_size: :xs
+          end
+          row :flex_1, :items_center, :justify_center, :h_full, :cursor_pointer, rounded: :radius,
+              border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+              hover: { bg: @hover_bg, border_color: @accent }, on_click: [:edit_macro, m.name] do
+            text "EDIT", font: @font_hud, text_size: :xs
+          end
+          row :flex_1, :items_center, :justify_center, :h_full, :cursor_pointer, rounded: :radius,
+              border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+              hover: { bg: @hover_bg, border_color: @accent }, on_click: [:clone_macro, m.name] do
+            text "CLONE", font: @font_hud, text_size: :xs
+          end
+          row :flex_1, :items_center, :justify_center, :h_full, :cursor_pointer, rounded: :radius,
+              border: 1, border_color: @signal, bg: @recess, color: @signal,
+              hover: { bg: @signal, color: @accent_ink }, on_click: [:ask_remove, m.name] do
+            text "REMOVE", font: @font_hud, text_size: :xs
+          end
+        end
+        if @confirm_remove == m.name
+          row :flex_1, :items_center, :justify_center, :h_full do
+            text "SURE?", font: @font_hud, text_size: :xs, color: @signal
+          end
+          row :flex_1, :items_center, :justify_center, :h_full, :cursor_pointer, rounded: :radius,
+              border: 1, border_color: @signal, bg: @recess, color: @signal,
+              hover: { bg: @signal, color: @accent_ink }, on_click: [:remove_macro, m.name] do
+            text "YES", font: @font_hud, text_size: :xs, weight: :bold
+          end
+          row :flex_1, :items_center, :justify_center, :h_full, :cursor_pointer, rounded: :radius,
+              border: 1, border_color: @border_strong, bg: @recess, color: @foreground,
+              hover: { bg: @hover_bg, border_color: @accent }, on_click: :keep_macro do
+            text "NO", font: @font_hud, text_size: :xs
+          end
+        end
+      end
+    end
+  end
+end

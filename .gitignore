@@ -1,0 +1,17 @@
+# r2r output: generated Rust workspaces (build/composed, build/macrocosm, build/midi_rig, build/dev-lock)
+/build/
+
+# Cargo output, if a build ever lands here (the Makefile defaults CARGO_TARGET_DIR outside the crate)
+/target/
+
+# Local custom fonts loaded at startup (kept out of git)
+/fonts/*.ttf
+/fonts/*.otf
+
+# Personal preset & macro captures (backups/*.json) — keep local/private
+/backups/
+
+# Local tooling and logs
+.ruby-lsp/
+bench.log
+.DS_Store

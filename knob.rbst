@@ -1,0 +1,141 @@
+fragment dsl: :ui do
+  # Part of macrocosm.rbst: a CNC machined matte FUI rotary knob (87px big, 59px little, 51px compact) rendered
+  # purely with native GPUI elements (zero `paint` overhead): a matte outer disc, subtle recessed concentric
+  # machined ring, and rotating accent pointer turned through 298 degrees (-149 to +149, 0 straight up) for
+  # values min..max, over an optional pedal dial centred on the disc. Shows horizontal resize / grabbing hardware
+  # cursors and a live drag value HUD pill while dragging. Emits the new value only when it changes.
+  component :Knob do
+    prop :value, :i64
+    prop :min, :i64, default: 0
+    prop :max, :i64, default: 127
+    prop :label, :string, default: ""
+    prop :big, :bool, default: true
+    prop :art, :string, default: ""
+    prop :dial, :string, default: ""
+    prop :ring, :i64, default: 0x000000
+    prop :cap, :i64, default: 0x0a140e
+    prop :accent, :i64, default: 0xa8ff2e
+    prop :hairline, :i64, default: 0x568566
+    # Offset in pixels where `dial` is pinned inside the knob's box (for example, `dx: -8, dy: -22`).
+    prop :dx, :i64, default: 0
+    prop :dy, :i64, default: 0
+    # The narrow layout's knob: a little knob at 86% (a big one too, its own dial scaled to the smaller disc) in a 104px box, its label wrapping under it. `dw` x `dh` is `dial`'s own size (its SVG's width and
+    # height), so it can be drawn at 86% too.
+    prop :compact, :bool, default: false
+    prop :dw, :i64, default: 0
+    prop :dh, :i64, default: 0
+    state :dragging, :bool, default: false
+    emits :i64
+
+    on_mouse_down do |x|
+      @dragging = true
+      pick x
+    end
+
+    # Once pressed, the knob has the drag: past either end of its strip it holds at min or max, and no other knob
+    # turns until the button is released.
+    on_drag do |x|
+      pick x
+    end
+
+    on_mouse_up do |x|
+      @dragging = false
+    end
+
+    # The value at x along the strip (`ref: :track`), as a range input maps it.
+    on :pick do |x|
+      if width(:track) > 0.0
+        v = min + (((x - left(:track)) / width(:track)).clamp(0.0, 1.0) * (max - min).to_f).round
+        emit v if v != value
+      end
+    end
+
+    # Knob geometry: a big knob is a 118x118 box with its 87px disc at (13.5, 0), a little one a 132x95
+    # box with its 59px disc at (29.5, 0); the dial picture is pinned in the box (the generic dials at (1, -12) and
+    # (19, -10), others at `dx`, `dy`), and the label sits at 80% of the box's height, under the disc.
+    #
+    # Compact, a little knob at 86% in a 104x124 cell that holds everything it draws, the same for every knob, so the
+    # narrow layout's rows are all one height and nothing reaches into the next: 19px of room above the disc (the
+    # tallest dial, Mercury7's Pitch Vector, reaches 19px above it), the 51px disc centred across with its dial scaled
+    # about it from its pinned offset, and from 84px down (under the lowest dial, Pitch Vector's again, which ends 62px
+    # under the disc's top) a label of up to two lines.
+    computed :large, :bool do
+      big && !compact
+    end
+    # The dial drawn: `dial`, or the generic dial when it has none (the little one on every compact knob).
+    computed :face, :string do
+      dial
+    end
+    # Compact, the dial's scale in percent: a little knob's at 86%, a big knob's own dial (drawn for the 87px disc, as
+    # Hedra's Key and Enzo's Pitch) at 59%, the 51px disc's share of 87. Its pinned offset is scaled about the disc too.
+    computed :pct, :i64 do
+      compact ? (big && dial != "" ? 59 : 86) : 100
+    end
+    computed :box_w, :i64 do
+      compact ? 104 : (large ? 118 : 132)
+    end
+    computed :disc_left, :i64 do
+      compact ? 26 : (large ? 14 : 29)
+    end
+    # How far down the cell the disc starts (0 outside compact, where dials may reach above the box).
+    computed :lift, :i64 do
+      compact ? 19 : 0
+    end
+    computed :disc, :i64 do
+      compact ? 51 : (large ? 87 : 59)
+    end
+    # Scaled to the nearest pixel (+ 50 before / 100): integer division floors, which put compact dials up to 1px up and
+    # left of their disc (Enzo's Filter Env).
+    computed :art_left, :i64 do
+      compact ? 26 + (((face == "" ? 19 : dx) - (big && dial != "" ? 14 : 29)) * pct + 50) / 100 : (face == "" ? (large ? 1 : 19) : dx)
+    end
+    computed :art_top, :i64 do
+      lift + ((face == "" ? (large ? -12 : -10) : dy) * pct + 50) / 100
+    end
+    computed :inner_inset, :i64 do
+      large ? 10 : (compact ? 6 : 7)
+    end
+
+    div :relative, cursor: (@dragging ? "grabbing" : "ew_resize"), w: box_w, h: (compact ? 124 : (large ? 118 : 95)) do
+      if art != "" && !compact
+        div :absolute, left: art_left, top: art_top do
+          svg "#{art}/#{face == "" ? (large ? "generic_big_knob.svg" : "generic_little_knob.svg") : face}", :flex_none,
+              color: ring, w: (face == "" ? (large ? 112 : 79) : dw), h: (face == "" ? (large ? 106 : 75) : dh)
+        end
+      end
+      # Compact: the dial at `pct` of its own size (the generic little dial is 79x75).
+      if art != "" && compact
+        div :absolute, left: art_left, top: art_top do
+          svg "#{art}/#{face == "" ? "generic_little_knob.svg" : face}", :flex_none, color: ring,
+              w: ((face == "" ? 79 : dw) * pct + 50) / 100, h: ((face == "" ? 75 : dh) * pct + 50) / 100
+        end
+      end
+      # CNC machined matte disc with recessed concentric hairline ring and rotating accent pointer.
+      div :absolute, left: disc_left, top: lift, size: disc, rounded: :full, bg: cap, border: 2,
+          border_color: (@dragging ? accent : ring)
+      div :absolute, left: disc_left + inner_inset, top: lift + inner_inset, size: disc - inner_inset * 2,
+          rounded: :full, border: 1, border_color: hairline
+      svg "art/pointer_#{large ? "big" : "little"}.svg", :absolute, left: disc_left, top: lift, size: disc,
+          color: accent, rotate: 298.0 * (value - min).to_f / (max - min).max(1).to_f - 149.0
+      # Live drag value HUD pill on the lower rim while actively dragging.
+      if @dragging
+        row :absolute, :items_center, :justify_center, left: disc_left + (disc - 36) / 2, top: lift + disc - 18,
+            w: 36, h: 18, rounded: :radius, bg: cap, border: 1, border_color: accent do
+          text "#{value}", text_size: :xs, color: accent
+        end
+      end
+      # The strip the mouse turns it along: measured, never drawn.
+      div :absolute, ref: :track, left: 0, top: 0, w: box_w, h: 2
+      if compact
+        row :absolute, :justify_center, left: 0, top: 84, w: box_w do
+          text label.upcase, :text_center, text_size: :sm, min_w: 0
+        end
+      end
+      if !compact
+        row :absolute, :justify_center, left: 0, top: (large ? 94 : 76), w: disc_left * 2 + disc do
+          text label.upcase, :text_center, text_size: :sm
+        end
+      end
+    end
+  end
+end

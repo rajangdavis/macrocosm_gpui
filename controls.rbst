@@ -1,0 +1,108 @@
+# Part of macrocosm.rbst: a pedal page's controls, one line each in pedals/. Each writes its CC once: the partial
+# hands it to the value it shows and to the action it runs. Colours come from the page's `with:`.
+
+fragment dsl: :ui do
+  # A knob for CC cc: its heel/toe value at the expression; turning sets that byte and sends the CC. Compact in the
+  # narrow layout (macrocosm.rbst), where a little knob's own dial needs its size (`dw` x `dh`, its SVG's) to draw at 86%.
+  partial :cc_knob do |cc, label, big: true, dial: "", dx: 0, dy: 0, dw: 0, dh: 0|
+    knob value: Meris.knob(@sysex, @slot, cc, @expression), label: label, big: big, dial: dial, dx: dx, dy: dy,
+         dw: dw, dh: dh, compact: window_width < 1240, on_change: [:turn, cc]
+  end
+
+  # An on/off switch kept in the sysex at byte index, sent as CC cc.
+  partial :cc_switch do |cc, index, label|
+    toggle label: label, value: Meris.at(@sysex, @slot, index), compact: window_width < 1240, on_change: [:choose, cc, index]
+  end
+
+  # One of a choice's pads: CC cc's value `value`, kept at byte index, chosen while that byte is in low..high.
+  partial :cc_pad do |cc, index, label, value, low, high, wrap: false, wide: 0|
+    pill label: label, value: value, low: low, high: high, wrap: wrap, wide: wide, current: Meris.at(@sysex, @slot, index),
+         on_change: [:choose, cc, index]
+  end
+
+  # A pad on a knob's bytes (Enzo's Filter Type is CC 23, a knob's heel and toe).
+  partial :knob_pad do |cc, label, value, low, high|
+    pill label: label, value: value, low: low, high: high, current: Meris.knob(@sysex, @slot, cc, @expression),
+         on_change: [:turn, cc]
+  end
+
+  # The narrow layout's switches and choices, each a knob on the knobs' grid: CC cc's byte at index (or the pedal's
+  # value outside its sysex), turned through its values; the pedal reads a range as one choice, so the knob steps
+  # through them. The label names the setting and the choice it is on.
+  partial :choice_knob do |cc, index, label|
+    knob value: Meris.at(@sysex, @slot, index), label: label, big: false, compact: true, on_change: [:choose, cc, index]
+  end
+
+  partial :extra_knob do |cc, label|
+    knob value: Meris.byte(@extras, @slot), label: label, big: false, compact: true, on_change: [:extra, cc]
+  end
+
+  # The pedal's one switch outside its sysex (Hedra's Volume Swell, Polymoon's Half Speed, Mercury7's Swell).
+  partial :extra_switch do |cc, label, label_top: false|
+    toggle label: label, value: Meris.byte(@extras, @slot), compact: window_width < 1240, label_top: label_top,
+           on_change: [:extra, cc]
+  end
+
+  # Along every page's bottom: Tap (or Mercury7's Swell), the logo and Bypass in cells of fixed widths, so they sit
+  # evenly across the bottom (a fifth, a half and four fifths across) whatever the logo's size.
+  # Tap: a blank pad with its name underneath, matching the switches.
+  partial :tap_pad do
+    column :items_center, gap: 1, w: 160 do
+      pill label: "", size: 90, on_change: :tap
+      text "TAP", text_size: :xs
+    end
+  end
+
+  # Mercury7's Swell: a blank pad like Tap, filled while the swell is on; a press turns it on or off (127
+  # or 0 on CC 28, kept outside the sysex).
+  partial :swell_pad do
+    column :items_center, gap: 1, w: 160 do
+      pill label: "", size: 90, value: (Meris.byte(@extras, @slot) >= 64 ? 0 : 127), low: 64, high: 127,
+           current: Meris.byte(@extras, @slot), on_change: [:extra, 28]
+      text "SWELL", text_size: :xs
+    end
+  end
+
+  partial :bypass do
+    column :items_center, w: 160 do
+      cc_switch 14, 21, "Bypass"
+    end
+  end
+
+  # A pedal's tile (tile.rbst), `size` square, its picture `fill` percent of it, chosen while it is the pedal shown.
+  # Wide, a crisp 1px FUI frame (highlighted in @accent when active); narrow, flush on the rail.
+  partial :pedal_tile do |name, art, size, fill: 58, wide: 0|
+    div :flex_none do
+      if window_width >= 1240
+        div border: 1, border_color: (@pedal == name ? @accent : @border_strong), rounded: :radius do
+          tile art: "art/tile_#{art}.svg", chosen: @pedal == name, size: size - 2, fill: fill, paper: @panel,
+               ink: @foreground, accent: @accent, accent_ink: @accent_ink, on_change: [:pick_pedal, name]
+        end
+      end
+      if window_width < 1240
+        tile art: "art/tile_#{art}.svg", chosen: @pedal == name, size: size, fill: fill, wide: wide, paper: @panel,
+             ink: @foreground, accent: @accent, accent_ink: @accent_ink, on_change: [:pick_pedal, name]
+      end
+    end
+  end
+
+
+
+
+  # The pedal's logo: the middle of the panel's bottom row (the preset it is set to shows in the top bar's PRESETS).
+  # `dx` moves the picture sideways so the meris wordmark at its foot is centred on the panel on every pedal: each page
+  # passes minus its wordmark's offset from the picture's middle, measured from the art (Enzo -1.4px, Hedra -29.6 at full
+  # size, Polymoon +1.3, Mercury7 -0.7, Ottobit Jr -7.7). Rendered as a vector svg tinted to @on_body so every pedal
+  # logo matches the unified monochrome FUI faceplate across dark and light appearances.
+  partial :logo do |dx: 0, w: 0, h: 0|
+    column :items_center, gap: 1, w: 280 do
+      div :relative, left: dx do
+        if w > 0
+          svg "#{@art}/logo.svg", w: w, h: h, color: @on_body
+        else
+          svg "#{@art}/logo.svg", w: 220, h: 160, color: @on_body
+        end
+      end
+    end
+  end
+end

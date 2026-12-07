@@ -1,0 +1,100 @@
+fragment dsl: :ui do
+  # Part of macrocosm.rbst: the Ottobit Jr pedal page — its two top rows on the shared pedal grid (Sample Rate, Filter
+  # and Bits where Enzo has Pitch, Filter and Mix; Stutter, Sequencer and Sequencer Mult under them; Sequencer Type's
+  # pads in the last column), the six steps across the panel, and Tap, the logo and Bypass along the bottom.
+  view :OttobitJrPage do
+    # Wide (macrocosm.rbst): full pedal layout. Narrow: compact knobs wrapping across the panel, the pads and switches
+    # under them, and the bottom row without the logo.
+    column :w_full, :flex_1, with: { ring: @on_body, cap: @panel, accent: @accent, hairline: @border_strong, art: @art, ink: @ink, paper: @paper } do
+      if window_width >= 1240
+        column :w_full, :flex_1, :justify_between, gap: 4 do
+          # The rows above the bottom one as a block: the top two 48px apart, the steps 64px under them (the other
+          # pedals' third rows too), so each row sits at the same height on every pedal.
+          column :w_full, gap: 16 do
+            # The top two rows, 48px apart on every pedal (Ottobit Jr's spacing).
+            column :w_full, gap: 12 do
+              # The other pedals' first row is five knobs (big, big, little, big, big) spread across the panel; the same widths
+              # here, the first column empty, put each knob where theirs are. Sequencer Type's pads hang from the last column
+              # (out of the row's flow, so the row stays a knob tall) down beside the second row's empty last column.
+              row :w_full, :items_start, :justify_between do
+                div :flex_none, w: 118 do
+                end
+                cc_knob 16, "Sample Rate"
+                cc_knob 17, "Filter", big: false
+                cc_knob 18, "Bits"
+                div :relative, :flex_none, w: 118, h: 118 do
+                  column :absolute, :items_center, top: 0, left: 0, w: 118, gap: 2 do
+                    cc_pad 29, 23, "Pitch", 0, 0, 62, wide: 100
+                    cc_pad 29, 23, "Sample Rate", 63, 63, 63, wide: 100
+                    cc_pad 29, 23, "Filter", 127, 64, 127, wide: 100
+                    text "SEQUENCER TYPE", text_size: :xs
+                  end
+                end
+              end
+              # The second row as theirs: five little knobs' columns, 24px in, the first and last empty.
+              row :w_full, :justify_between, px: 6 do
+                div :flex_none, w: 132 do
+                end
+                cc_knob 19, "Stutter", big: false, dial: "stutter.svg", dx: 16, dy: -12, dw: 103, dh: 77
+                cc_knob 20, "Sequencer", big: false, dial: "sequencer.svg", dx: 5, dy: -12, dw: 107, dh: 76
+                cc_knob 21, "Sequencer Mult", big: false, dial: "sequencer_mult.svg", dx: 11, dy: -13, dw: 99, dh: 77
+                div :flex_none, w: 132 do
+                end
+              end
+            end
+            row :w_full, :justify_between do
+              cc_knob 22, "Step 1", big: false
+              cc_knob 23, "Step 2", big: false
+              cc_knob 24, "Step 3", big: false
+              cc_knob 25, "Step 4", big: false
+              cc_knob 26, "Step 5", big: false
+              cc_knob 27, "Step 6", big: false
+            end
+          end
+          row :w_full, :items_end, :justify_center do
+            tap_pad
+            logo dx: 8, w: 223, h: 164
+            bypass
+          end
+        end
+      end
+      if window_width < 1240
+        # Narrow: every control but Tap (or Swell) and Bypass a knob on one grid (a switch or a choice turns through its
+        # values, its label naming the one it is on), then those two along the bottom.
+        column :w_full, :flex_1, :items_center, :justify_between, gap: 3 do
+          # The knobs on a grid of 104px cells 12px apart, as many columns as fit the panel's inside (the pedal, the
+          # window up to 872px, less padding and up to 4px of rounding: 52px over the 760 tier, 20 under it; plus one
+          # gap), the last row from the left, so columns line up.
+          row :flex_wrap, gap: 3, w: (((window_width >= 760 ? window_width.min(872) - 40 : window_width - 8) / 116) * 116 - 12).max(104) do
+            cc_knob 16, "Sample Rate"
+            cc_knob 17, "Filter", big: false
+            cc_knob 18, "Bits"
+            cc_knob 19, "Stutter", big: false, dial: "stutter.svg", dx: 16, dy: -12, dw: 103, dh: 77
+            cc_knob 20, "Sequencer", big: false, dial: "sequencer.svg", dx: 5, dy: -12, dw: 107, dh: 76
+            cc_knob 21, "Sequencer Mult", big: false, dial: "sequencer_mult.svg", dx: 11, dy: -13, dw: 99, dh: 77
+            cc_knob 22, "Step 1", big: false
+            cc_knob 23, "Step 2", big: false
+            cc_knob 24, "Step 3", big: false
+            cc_knob 25, "Step 4", big: false
+            cc_knob 26, "Step 5", big: false
+            cc_knob 27, "Step 6", big: false
+            choice_knob 29, 23, "Seq. Type\n#{Meris.at(@sysex, @slot, 23) <= 62 ? "Pitch" : (Meris.at(@sysex, @slot, 23) == 63 ? "Sample Rate" : "Filter")}"
+            # The expression pedal and the tempo too.
+            knob value: @expression, label: "Expression", big: false, compact: true, on_change: :set_expression
+            knob value: Meris.at(@sysex, @slot, 25), label: "Tempo", big: false, compact: true, on_change: [:choose, 15, 25]
+          end
+          row :w_full, :items_end, :justify_between do
+            tap_pad
+            # The logo stays on medium windows; at phone width there is no room.
+            if window_width >= 760
+              logo dx: 8, w: 223, h: 164
+            end
+            bypass
+          end
+
+
+        end
+      end
+    end
+  end
+end

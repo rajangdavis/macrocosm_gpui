@@ -1,0 +1,2103 @@
+# Macrocosm on gpui_dsl: pedal pages and macros for the five Meris pedals and the Strymon Mobius.
+# This file only declares; the bindings know things: Meris (a pedal's settings as its 39-byte sysex, in hex), Pedals
+# (each pedal's slot, enclosure colour and factory presets), Palette (colours from one seed) and Midi (midir). Each
+# pedal's page is in pedals/.
+#
+# A Meris 39-byte sysex: bytes 0-8 the header (byte 6 names the pedal; byte 8 the
+# preset), 9-20 the heel values of CC 16-27, 21 bypass (CC 14), 22-25 CC 9, 29, 30 and 15, 26-37 the toe values of
+# CC 16-27, 38 F7. A knob for CC n keeps its heel at byte n - 7 and its toe at n + 10.
+ui "macrocosm" do
+  require_relative "knob"
+  require_relative "toggle"
+  require_relative "pill"
+  require_relative "tile"
+  require_relative "macro_button"
+  require_relative "fader"
+  require_relative "controls"
+  require_relative "menu"
+  require_relative "macros"
+  require_relative "frame"
+  require_relative "pedals/*"
+  use_bindings :meris
+  use_bindings :pedals
+  use_bindings :palette
+  use_bindings :midi
+  use_bindings :macros
+  use_bindings :mobius
+  use_bindings :morningstar
+  use_bindings :library
+  use_bindings :backup_io
+  clipboard
+
+  # Level 1, the FUI console shell defaults: BIO-WIRED dark console with MONO grayscale faceplate.
+  # Live tokens react via Palette.* across BIO / TOKYO / ORBITAL x DARK / LIGHT x MONO / COLOR.
+  theme do
+    color :background, 0x050a07
+    color :foreground, 0xecf8ef
+    color :card, 0x0a140e
+    color :border, 0x568566
+    color :muted_foreground, 0x8fb49a
+    font :font_sans, "Menlo"
+    font :font_mono, "Menlo"
+    size :radius, 2
+  end
+
+  # One row of the menu's preset list: a preset of the current pedal, a factory one or one of yours (`mine`).
+  record :Preset, key: :id do
+    field :id, :i64
+    field :name, :string
+    field :mine, :bool
+  end
+
+  # One of your macros, as the macros page lists them (mc8 shows its configured MC8 Pro bank+preset, e.g. "1A").
+  record :Macro, key: :id do
+    field :id, :i64
+    field :name, :string
+    field :mc8, :string
+  end
+
+  # One step in the MacroDialog's interactive ML10X signal chain builder (mirrors @draft_ml10x_edges).
+  record :ChainStep, key: :id do
+    field :id, :i64
+    field :loop_id, :string
+    field :label, :string
+    field :bypassed, :bool
+  end
+
+  # One user-defined non-MIDI pedal/loop wired to an ML10X loop (stored in @custom_loops).
+  record :CustomLoopRow, key: :id do
+    field :id, :i64
+    field :name, :string
+    field :loop_id, :string
+    field :active, :bool
+  end
+
+  # One toggleable ML10X loop button in MacroDialog -> ML10X (dynamically splits A..E into +/- when mono loops exist).
+  record :LoopButton, key: :id do
+    field :id, :i64
+    field :loop_id, :string
+    field :label, :string
+    field :in_chain, :bool
+  end
+
+  # At start, after the stored fields load: settings that do not hold all five pedals (none yet, or an older app's)
+  # start again from the factory presets, the last MIDI output is reopened, and the pedal's presets are listed.
+  init do
+    set_console_mode @console_mode
+    set_appearance @appearance
+    if Meris.message(@sysex, 4) == ""
+      @sysex = Pedals.factory
+    end
+    # Channels stored before the Mobius had one: it defaults to channel 6.
+    if @channels.size == 10
+      @channels = "#{@channels}06"
+    end
+    if @port != ""
+      Midi.connect(@port, then: :set_connected)
+    end
+    list_presets
+    list_macros
+    sync_custom_loops
+    ui_watch_start
+  end
+
+  state do
+    field :pedal, :string, default: "Hedra", stored: true
+    # Where the panel's brushed metal sits under it: a pseudo-random number, stepped each time the pedal changes
+    # (choose_pedal), so the streaks and the light bands fall differently on each pedal.
+    field :sheen, :i64, default: 1, stored: true
+    # The page shown: "pedals" (the pedal's controls) or "macros" (switched from the top bar's MACROS / PEDALS button).
+    field :page, :string, default: "pedals", stored: true
+    # Console appearance ("dark" | "light") and mode ("bio" | "tokyo" | "orbital").
+    field :appearance, :string, default: "dark", stored: true
+    field :console_mode, :string, default: "bio", stored: true
+    # Your macros, a line "name|slot=message;..." each (the Macros binding reads and changes it), the list the macros
+    # page shows (list_macros fills it), and the macro last pressed, shown inverted ("" for none).
+    field :user_macros, :string, default: "", stored: true
+    list :macros, of: :Macro
+    field :macro_name, :string, default: ""
+    # The macro whose EDIT was pressed, by the name it had then; the dialog's copy of your macros it changes, and its
+    # text fields (SAVE persists them). "" while none is.
+    field :editing_macro, :string, default: ""
+    field :draft_macros, :string, default: ""
+    field :draft_name, :string, default: ""
+    field :draft_ml10x_edges, :string, default: ""
+    field :draft_ml10x_name, :string, default: ""
+    list :draft_chain, of: :ChainStep
+    # The macros page's expression and tempo, as last set there (they move the pedals of the macro last pressed).
+    field :macro_expression, :i64, default: 0
+    field :macro_tempo, :i64, default: 64
+    # The macro whose REMOVE was pressed, asking "SURE?" in its row; "" while none is.
+    field :confirm_remove, :string, default: ""
+    # The MIDI output, by name.
+    field :port, :string, default: "", stored: true
+    field :connected, :bool, default: false
+    # Dedicated MIDI channels, per-pedal ML10X loop wiring (stored CSV for slots 0..5), and custom non-MIDI loops
+    # ("name|loop_id\n" lines for analog distortion/fuzz/utility pedals wired into ML10X stereo or mono split loops).
+    field :mc8_channel, :i64, default: 15, stored: true
+    field :ml10x_channel, :i64, default: 16, stored: true
+    field :nux_channel, :i64, default: 7, stored: true
+    field :ml10x_loops, :string, default: "", stored: true
+    field :custom_loops, :string, default: "", stored: true
+    field :new_custom_loop_name, :string, default: ""
+    field :new_custom_loop_id, :string, default: "A TIP"
+    field :renaming_custom_loop, :string, default: ""
+    list :custom_loop_rows, of: :CustomLoopRow
+    list :ml10x_loop_buttons, of: :LoopButton
+    # Generation cursor for the composed MCP server's live UI command queue (-1 until first sync).
+    field :ui_cursor, :i64, default: -1
+    field :ui_watching, :bool, default: false
+    # Status feedback for per-macro MC8 Pro / ML10X pushing, and preset/macro sharing & backups.
+    field :ms_status, :string, default: ""
+    field :library_status, :string, default: ""
+    field :backup_path, :string, default: ""
+    field :confirm_restore, :bool, default: false
+    # Active tabs and inline disclosure toggles inside MenuDialog and MacroDialog.
+    field :menu_tab, :string, default: "midi"
+    field :macro_tab, :string, default: "pedals"
+    field :macro_raw_edges, :bool, default: false
+    field :macro_exp_slot, :i64, default: -1
+    # Every pedal's settings as the pedal stores them, end to end by slot (filled from the factory presets at start).
+    field :sysex, :string, default: "", stored: true
+    # One byte a pedal (by slot) for each: its MIDI channel (defaults 1-5 for Meris; slot 5 is the Strymon Mobius on
+    # channel 6), its expression, and the one value it keeps outside its sysex (Hedra's and Polymoon's
+    # CC 31, Mercury7's swell on CC 28).
+    field :channels, :string, default: "010203040506", stored: true
+    field :expressions, :string, default: "000000000000"
+    field :extras, :string, default: "0000000000"
+    # The Mobius: what each CC was last sent (bindings/mobius.rb), and the preset of its own (0-199) last picked.
+    field :mobius, :string, default: "", stored: true
+    field :mobius_number, :i64, default: 0, stored: true
+    # Your own presets, a line "slot|name|message" each (the Pedals binding reads and changes it).
+    field :user_presets, :string, default: "", stored: true
+    # The current pedal's presets as the menu lists them, factory first, then yours (list_presets fills it).
+    list :presets, of: :Preset
+    # The open dialog: "menu" (MAIN MENU) or "presets"; "" while neither is.
+    field :menu, :string, default: ""
+    # The preset last recalled or saved, by name ("" for none): the one PRESETS names while the pedal still matches it,
+    # since a clone matches its original exactly.
+    field :preset_name, :string, default: ""
+    # The preset whose DELETE was pressed, asking "SURE?" in its row; "" while none is.
+    field :confirm_delete, :string, default: ""
+    # The preset whose RENAME was pressed: the dialog's name field then renames it; "" while none is.
+    field :renaming, :string, default: ""
+    # The preset just saved or cloned (its id in @presets: the last, as Pedals.save puts it at the end), which the list
+    # jumps to; -1 for none.
+    field :new_preset, :i64, default: -1
+
+    # The metal picture's offset (0 to 300px left and up of the panel's corner; the picture is 1200px, so it still
+    # covers a 900px panel).
+    derive :sheen_left, :i64 do
+      -(@sheen % 301)
+    end
+    derive :sheen_top, :i64 do
+      -((@sheen / 301) % 301)
+    end
+    derive :slot, :i64 do
+      Pedals.slot(@pedal)
+    end
+    derive :channel, :i64 do
+      Meris.byte(@channels, @slot)
+    end
+    derive :expression, :i64 do
+      Meris.byte(@expressions, @slot)
+    end
+
+    # FUI console semantic tokens (reactive across BIO / TOKYO / ORBITAL x DARK / LIGHT).
+    derive :panel, :i64 do
+      Palette.panel(@console_mode, @appearance)
+    end
+    derive :recess, :i64 do
+      Palette.recess(@console_mode, @appearance)
+    end
+    derive :border_hairline, :i64 do
+      Palette.border(@console_mode, @appearance)
+    end
+    derive :border_strong, :i64 do
+      Palette.border_strong(@console_mode, @appearance)
+    end
+    derive :accent, :i64 do
+      Palette.accent(@console_mode, @appearance)
+    end
+    derive :accent_ink, :i64 do
+      Palette.accent_ink(@console_mode, @appearance)
+    end
+    derive :signal, :i64 do
+      Palette.signal(@console_mode, @appearance)
+    end
+    derive :hover_bg, :i64 do
+      Palette.hover(@console_mode, @appearance)
+    end
+    derive :mode_label, :string do
+      Palette.mode_label(@console_mode)
+    end
+    derive :font_display, :string do
+      Palette.font_display()
+    end
+    derive :font_hud, :string do
+      Palette.font_ui(@console_mode)
+    end
+    derive :font_mono_ui, :string do
+      Palette.font_mono()
+    end
+
+    # Level 2, the pedal's panel: unified monochrome FUI hardware faceplate across all pedals.
+    derive :body, :i64 do
+      Palette.mono_body(@console_mode, @appearance)
+    end
+    derive :on_body, :i64 do
+      Palette.ink(@console_mode, @appearance)
+    end
+    # Its folder of pedal art: the dials behind its knobs, and its logo.
+    derive :art, :string do
+      "art/pedals/#{Pedals.art(@slot)}"
+    end
+    # The pads' two colours: console ink and panel for high-contrast FUI controls.
+    derive :ink, :i64 do
+      Palette.ink(@console_mode, @appearance)
+    end
+    derive :paper, :i64 do
+      Palette.panel(@console_mode, @appearance)
+    end
+    # Every pairing on the panel reads, by WCAG: labels and ticks on the enclosure 4.5:1, pads on it 3:1.
+    derive :readable, :bool do
+      contrast(@on_body, @body) >= 4.5 && contrast(@ink, @body) >= 3.0 && contrast(@ink, @paper) >= 4.5
+    end
+
+    derive :midi_status, :string do
+      @port == "" ? "No MIDI output yet: pick one" : (@connected ? "Sending to #{@port} · #{@pedal} ch #{@channel} · MC8 #{@mc8_channel} · ML10X #{@ml10x_channel}#{@nux_channel > 0 ? " · NUX #{@nux_channel}" : ""}" : "No MIDI output named #{@port}")
+    end
+    # The preset the pedal is set to: the one last recalled or saved while the pedal still matches it, otherwise any
+    # that matches (yours first, then the factory's), or "Edited".
+    derive :preset_status, :string do
+      @preset_name != "" && Pedals.message_for(@user_presets, @slot, @preset_name) == Meris.message(@sysex, @slot) ? @preset_name :
+        (Pedals.name_for(@user_presets, @slot, Meris.message(@sysex, @slot)) == "" ? "Edited" : Pedals.name_for(@user_presets, @slot, Meris.message(@sysex, @slot)))
+    end
+  end
+
+  # Sync root GPUI theme tokens from active console_mode x appearance via Palette.
+  action :sync_theme do
+    @background = Palette.canvas(@console_mode, @appearance)
+    @foreground = Palette.ink(@console_mode, @appearance)
+    @card = Palette.panel(@console_mode, @appearance)
+    @border = Palette.border_strong(@console_mode, @appearance)
+    @muted_foreground = Palette.muted(@console_mode, @appearance)
+  end
+
+  action :set_appearance, name: :string do
+    @appearance = name == "light" ? "light" : "dark"
+    sync_theme
+  end
+
+  action :toggle_appearance do
+    set_appearance(@appearance == "dark" ? "light" : "dark")
+  end
+
+  action :set_console_mode, mode: :string do
+    @console_mode = mode == "tokyo" ? "tokyo" : (mode == "orbital" ? "orbital" : "bio")
+    sync_theme
+  end
+
+  action :cycle_console_mode do
+    set_console_mode(@console_mode == "bio" ? "tokyo" : (@console_mode == "tokyo" ? "orbital" : "bio"))
+  end
+
+  action :choose_pedal, name: :string do
+    @pedal = name
+    # The next number of a linear congruential sequence (glibc's constants), for the metal's new place.
+    @sheen = (@sheen * 1103515245 + 12345) % 2147483648
+    list_presets
+  end
+
+  # A tile's press (a Tile emits 1; the tile names its pedal).
+  action :pick_pedal, name: :string, v: :i64 do
+    choose_pedal name
+  end
+
+  # The pedal's presets as the menu lists them, factory first, then yours.
+  action :list_presets do
+    @presets.clear
+    (0..(Pedals.count(@user_presets, @slot) - 1)).each do |i|
+      @presets << Preset.new(id: i, name: Pedals.name_at(@user_presets, @slot, i), mine: Pedals.is_mine(@user_presets, @slot, i))
+    end
+  end
+
+  # A dialog over the window ("menu" or "presets"), or "" for none.
+  action :show_menu, name: :string do
+    @menu = name
+  end
+
+  action :close_menu do
+    @menu = ""
+    @menu_tab = "midi"
+    @macro_tab = "pedals"
+    @macro_raw_edges = false
+    @macro_exp_slot = -1
+    @editing_macro = ""
+    @draft_macros = ""
+    @draft_ml10x_edges = ""
+    @draft_ml10x_name = ""
+    @draft_chain.clear
+    @ml10x_loop_buttons.clear
+    @confirm_delete = ""
+    @confirm_restore = false
+    @renaming = ""
+    @renaming_custom_loop = ""
+    @new_custom_loop_name = ""
+    @new_preset = -1
+    @library_status = ""
+  end
+
+  action :set_menu_tab, tab: :string do
+    @menu_tab = tab
+    @confirm_restore = false
+  end
+
+  action :set_macro_tab, tab: :string do
+    @macro_tab = tab
+  end
+
+  action :toggle_macro_raw_edges do
+    @macro_raw_edges = !@macro_raw_edges
+  end
+
+  action :toggle_macro_exp_cfg, slot: :i64 do
+    @macro_exp_slot = (@macro_exp_slot == slot ? -1 : slot)
+  end
+
+  # The pedal as it is now, saved as one of your presets (a factory preset's name is refused; yours is replaced).
+  action :save_preset, name: :string do
+    @user_presets = Pedals.save(@user_presets, @slot, name, Meris.message(@sysex, @slot))
+    @preset_name = name
+    list_presets
+    @new_preset = Pedals.count(@user_presets, @slot) - 1
+  end
+
+  # The page's + PRESET: the pedal as it is now, saved at once as "New preset" (then "New preset 2", ...), to rename
+  # later.
+  action :add_preset do
+    save_preset Pedals.new_name(@user_presets, @slot)
+  end
+
+  # A copy of a preset as one of yours, "<name> copy" (then "copy 2", "copy 3", ...), to change and save over.
+  action :clone_preset, name: :string do
+    @user_presets = Pedals.save(@user_presets, @slot, Pedals.clone_name(@user_presets, @slot, name),
+                                Pedals.message_for(@user_presets, @slot, name))
+    list_presets
+    @new_preset = Pedals.count(@user_presets, @slot) - 1
+  end
+
+  # RENAME: the dialog's name field renames that preset (Enter), until CANCEL.
+  action :ask_rename, name: :string do
+    @renaming = name
+    @confirm_delete = ""
+  end
+
+  action :cancel_rename do
+    @renaming = ""
+  end
+
+  # Your preset @renaming, renamed (a name that is empty, a factory preset's or another of yours is refused, and the
+  # field stays open to try again); PRESETS follows it if it was the one named there.
+  action :rename_preset, name: :string do
+    if Pedals.rename(@user_presets, @slot, @renaming, name) != @user_presets
+      @user_presets = Pedals.rename(@user_presets, @slot, @renaming, name)
+      if @preset_name == @renaming
+        @preset_name = Pedals.clean_name(name)
+      end
+      @renaming = ""
+      list_presets
+    end
+  end
+
+  # DELETE asks first: the row shows SURE? with YES (delete_preset) and NO (keep_preset).
+  action :ask_delete, name: :string do
+    @confirm_delete = name
+    @renaming = ""
+  end
+
+  action :keep_preset do
+    @confirm_delete = ""
+  end
+
+  action :delete_preset, name: :string do
+    @user_presets = Pedals.remove(@user_presets, @slot, name)
+    @confirm_delete = ""
+    list_presets
+  end
+
+  # Preset & macro sharing (clipboard) and file backup/restore (`macrocosm-v1` JSON or raw 39B Meris SysEx).
+  action :share_preset, name: :string do
+    msg = Pedals.message_for(@user_presets, @slot, name)
+    if msg != ""
+      Clipboard.write(Library.export_preset(@slot, name, msg))
+      @library_status = "Copied #{name} (#{@pedal}) to clipboard"
+    end
+  end
+
+  action :paste_preset do
+    Clipboard.read(then: :import_clipboard_preset)
+  end
+
+  action :import_clipboard_preset, text: :string do
+    apply_import_text text, @slot, false
+  end
+
+  action :share_macro, name: :string do
+    json = Library.export_macro(@user_macros, name)
+    if json != ""
+      Clipboard.write(json)
+      @ms_status = "Copied macro #{name} to clipboard"
+      @library_status = "Copied macro #{name} to clipboard"
+    end
+  end
+
+  action :paste_macro do
+    Clipboard.read(then: :import_clipboard_macro)
+  end
+
+  action :import_clipboard_macro, text: :string do
+    apply_import_text text, -1, false
+  end
+
+  action :copy_full_backup do
+    json = Library.export_backup_v2(@user_presets, @user_macros, @channels, @mc8_channel, @ml10x_channel, @nux_channel, @ml10x_loops, @custom_loops)
+    Clipboard.write(json)
+    @library_status = "Copied full library backup to clipboard"
+  end
+
+  action :paste_library_merge do
+    Clipboard.read(then: :import_clipboard_merge)
+  end
+
+  action :import_clipboard_merge, text: :string do
+    apply_import_text text, -1, false
+  end
+
+  action :backup_now do
+    json = Library.export_backup_v2(@user_presets, @user_macros, @channels, @mc8_channel, @ml10x_channel, @nux_channel, @ml10x_loops, @custom_loops)
+    BackupIo.write_backup(json, then: :backup_written)
+  end
+
+  action :export_backup_file do
+    json = Library.export_backup_v2(@user_presets, @user_macros, @channels, @mc8_channel, @ml10x_channel, @nux_channel, @ml10x_loops, @custom_loops)
+    BackupIo.write_file(@backup_path, json, then: :backup_written)
+  end
+
+  action :backup_written, status: :string do
+    @library_status = status
+  end
+
+  action :pick_backup, path: :string do
+    @backup_path = path
+    @confirm_restore = false
+  end
+
+  action :import_backup_merge do
+    @confirm_restore = false
+    BackupIo.read_file(@backup_path, then: :file_loaded_merge)
+  end
+
+  action :file_loaded_merge, text: :string do
+    if text.start_with?("error:")
+      @library_status = text
+      @ms_status = text
+    else
+      apply_import_text text, -1, false
+    end
+  end
+
+  action :ask_restore do
+    @confirm_restore = true
+  end
+
+  action :cancel_restore do
+    @confirm_restore = false
+  end
+
+  action :import_backup_replace do
+    @confirm_restore = false
+    BackupIo.read_file(@backup_path, then: :file_loaded_replace)
+  end
+
+  action :file_loaded_replace, text: :string do
+    if text.start_with?("error:")
+      @library_status = text
+      @ms_status = text
+    else
+      apply_import_text text, -1, true
+    end
+  end
+
+  action :apply_import_text, text: :string, default_slot: :i64, replace: :bool do
+    summary = Library.import_summary(@user_presets, @user_macros, text, default_slot, replace)
+    if summary.start_with?("error:")
+      @library_status = summary
+      @ms_status = summary
+    else
+      @user_presets = Library.import_presets(@user_presets, text, default_slot, replace)
+      @user_macros = Library.import_macros(@user_macros, text, replace)
+      if replace
+        ch = Library.import_setting(text, "channels", @channels)
+        if ch.size == 12
+          @channels = ch
+        end
+        mc8c = Library.import_setting(text, "mc8_channel", "#{@mc8_channel}").to_i
+        if mc8c >= 0 && mc8c <= 16
+          @mc8_channel = mc8c
+        end
+        mlc = Library.import_setting(text, "ml10x_channel", "#{@ml10x_channel}").to_i
+        if mlc >= 0 && mlc <= 16
+          @ml10x_channel = mlc
+        end
+        @nux_channel = Library.import_setting(text, "nux_channel", "7").to_i.clamp(0, 16)
+        @ml10x_loops = Library.import_setting(text, "ml10x_loops", @ml10x_loops)
+        @custom_loops = Library.import_setting(text, "custom_loops", @custom_loops)
+      end
+      list_presets
+      list_macros
+      sync_custom_loops
+      @library_status = summary
+      @ms_status = summary
+    end
+  end
+
+  # A knob for CC cc: its heel or toe byte, by the expression (Meris.turn), and the CC.
+  action :turn, cc: :i64, v: :i64 do
+    @sysex = Meris.turn(@sysex, @slot, cc, v, @expression)
+    Midi.send_cc(@port, @channel, cc, v)
+  end
+
+  # A switch, a choice or the tempo: one byte, and its CC.
+  action :choose, cc: :i64, index: :i64, v: :i64 do
+    @sysex = Meris.set(@sysex, @slot, index, v)
+    Midi.send_cc(@port, @channel, cc, v)
+  end
+
+  # The pedal's value outside its sysex.
+  action :extra, cc: :i64, v: :i64 do
+    @extras = Meris.put(@extras, @slot, v)
+    Midi.send_cc(@port, @channel, cc, v)
+  end
+
+  action :tap, v: :i64 do
+    Midi.send_cc(@port, @channel, 28, v)
+  end
+
+  # The expression: CC 4 on a Meris, CC 100 on the Mobius.
+  action :set_expression, v: :i64 do
+    @expressions = Meris.put(@expressions, @slot, v)
+    Midi.send_cc(@port, @channel, (@slot == 5 ? 100 : 4), v)
+  end
+
+  # A Mobius control: CC cc set (held to its range) and sent.
+  action :mobius_cc, cc: :i64, v: :i64 do
+    @mobius = Mobius.set(@mobius, cc, v)
+    Midi.send_cc(@port, @channel, cc, Mobius.value(@mobius, cc))
+  end
+
+  # A Mobius dropdown: the picked name's place in CC cc's list.
+  action :mobius_pick, cc: :i64, text: :string do
+    mobius_cc cc, Mobius.index(cc, text)
+  end
+
+  # One of the Mobius' own presets, 0-199: its bank (CC 0: 0-127, then 128-199) and the program within it, as a macro
+  # sends it.
+  action :mobius_program, text: :string do
+    @mobius_number = text.to_i.clamp(0, 199)
+    Midi.send_cc(@port, @channel, 0, @mobius_number / 128)
+    Midi.send_pc(@port, @channel, @mobius_number % 128)
+  end
+
+  # A pedal's MIDI channel, one down or up, within 0-16 (the menu's MIDI tab). 0 turns the pedal off: its tile and
+  # its place in macros are hidden, and while it is the pedal shown, the first pedal still on is shown instead.
+  action :channel_down, slot: :i64 do
+    @channels = Meris.put(@channels, slot, (Meris.byte(@channels, slot) - 1).clamp(0, 16))
+    show_a_pedal_on
+  end
+
+  action :channel_up, slot: :i64 do
+    @channels = Meris.put(@channels, slot, (Meris.byte(@channels, slot) + 1).clamp(0, 16))
+    show_a_pedal_on
+  end
+
+  # The pedal shown is one that is on, while any is.
+  action :show_a_pedal_on do
+    if @channel == 0 && Pedals.first_on(@channels) != ""
+      choose_pedal Pedals.first_on(@channels)
+    end
+  end
+
+
+  # A preset, yours or the factory's: the pedal is set to it, the expression reset to heel, and the full sysex sent.
+  action :recall, name: :string do
+    if Pedals.message_for(@user_presets, @slot, name) != ""
+      @sysex = Meris.with_message(@sysex, @slot, Pedals.message_for(@user_presets, @slot, name))
+      @preset_name = name
+      @expressions = Meris.put(@expressions, @slot, 0)
+      Midi.send_sysex(@port, Pedals.message_for(@user_presets, @slot, name))
+    end
+  end
+
+  # "pedals" or "macros".
+  action :show_page, name: :string do
+    @page = name
+  end
+
+  action :list_macros do
+    @macros.clear
+    (0..(Macros.count(@user_macros) - 1)).each do |i|
+      name = Macros.name_at(@user_macros, i)
+      mc8 = "#{Macros.setting(@user_macros, name, 60, 1)}#{Morningstar.preset_letter(Macros.setting(@user_macros, name, 61, 0))}"
+      @macros << Macro.new(id: i, name: name, mc8: mc8)
+    end
+  end
+
+  # + MACRO: every pedal that is on (not on MIDI channel 0), as it is now, saved as a new macro.
+  action :add_macro do
+    name = Macros.new_name(@user_macros)
+    @user_macros = Macros.add(@user_macros, name)
+    (0..4).each do |s|
+      if Meris.byte(@channels, s) > 0
+        @user_macros = Macros.put(@user_macros, name, s, Meris.message(@sysex, s))
+      end
+    end
+    list_macros
+  end
+
+  action :clone_macro, name: :string do
+    @user_macros = Macros.copy(@user_macros, name, Macros.clone_name(@user_macros, name))
+    list_macros
+  end
+
+  # REMOVE asks first: the row shows SURE? with YES (remove_macro) and NO (keep_macro).
+  action :ask_remove, name: :string do
+    @confirm_remove = name
+  end
+
+  action :keep_macro do
+    @confirm_remove = ""
+  end
+
+  action :remove_macro, name: :string do
+    @user_macros = Macros.remove(@user_macros, name)
+    @confirm_remove = ""
+    if @macro_name == name
+      @macro_name = ""
+    end
+    list_macros
+  end
+
+  # A macro pressed: each pedal in it that is still on is set to its message, its expression reset to heel, and the
+  # sysex sent; each pedal on but left out of it is bypassed (CC 14 at 0), so
+  # the pedals page shows every pedal as the macro left it. The Mobius, when it is in the macro, is turned on (CC 102 at
+  # 127) and sent its preset (bank on CC 0: 0-127, then 128-199; the program within it); otherwise it is turned off.
+  action :recall_macro, name: :string do
+    (0..4).each do |s|
+      if Macros.message(@user_macros, name, s) != "" && Meris.byte(@channels, s) > 0
+        @sysex = Meris.with_message(@sysex, s, Macros.message(@user_macros, name, s))
+        @expressions = Meris.put(@expressions, s, 0)
+        Midi.send_sysex(@port, Macros.message(@user_macros, name, s))
+      end
+      if Macros.message(@user_macros, name, s) == "" && Meris.byte(@channels, s) > 0
+        @sysex = Meris.set(@sysex, s, 21, 0)
+        Midi.send_cc(@port, Meris.byte(@channels, s), 14, 0)
+      end
+    end
+    if Macros.number(@user_macros, name, 5) >= 0
+      @mobius = Mobius.set(@mobius, 102, 127)
+      @mobius_number = Macros.number(@user_macros, name, 5)
+      Midi.send_cc(@port, Meris.byte(@channels, 5), 102, 127)
+      Midi.send_cc(@port, Meris.byte(@channels, 5), 0, Macros.number(@user_macros, name, 5) / 128)
+      Midi.send_pc(@port, Meris.byte(@channels, 5), Macros.number(@user_macros, name, 5) % 128)
+    end
+    if Macros.number(@user_macros, name, 5) < 0
+      @mobius = Mobius.set(@mobius, 102, 0)
+      Midi.send_cc(@port, Meris.byte(@channels, 5), 102, 0)
+    end
+    if Macros.number(@user_macros, name, 67) >= 0 && @ml10x_channel > 0
+      Midi.send_pc(@port, @ml10x_channel, Macros.number(@user_macros, name, 67))
+    end
+    if Morningstar.build_macro_ml10x_recall_sysex(@user_macros, name) != ""
+      Midi.send_sysex(@port, Morningstar.build_macro_ml10x_recall_sysex(@user_macros, name))
+    else
+      if Morningstar.build_macro_custom_loop_engage_sysex(@custom_loops, @user_macros, name) != ""
+        Midi.send_sysex(@port, Morningstar.build_macro_custom_loop_engage_sysex(@custom_loops, @user_macros, name))
+      end
+      if Morningstar.build_macro_custom_loop_bypass_sysex(@custom_loops, @user_macros, name) != ""
+        Midi.send_sysex(@port, Morningstar.build_macro_custom_loop_bypass_sysex(@custom_loops, @user_macros, name))
+      end
+    end
+    # Its pedals start at heel, as their messages put them.
+    @macro_expression = 0
+    @macro_name = name
+  end
+
+  # EDIT: the macro dialog works on a copy of your macros (@draft_macros), changing the macro there as each control
+  # is pressed; SAVE keeps the copy, CLOSE (or a press outside) drops it. Its text fields are @draft_name,
+  # @draft_ml10x_edges, and @draft_ml10x_name.
+  action :edit_macro, name: :string do
+    @editing_macro = name
+    @draft_macros = @user_macros
+    @draft_name = name
+    @draft_ml10x_edges = Macros.message(@user_macros, name, 65)
+    @draft_ml10x_name = Macros.message(@user_macros, name, 66)
+    sync_custom_loops
+    sync_draft_chain
+    @macro_tab = "pedals"
+    @macro_raw_edges = false
+    @macro_exp_slot = -1
+    @ms_status = ""
+    @menu = "macro"
+  end
+
+  # SAVE: persists draft ML10X text fields (sanitized for user_macros delimiters), keeps the copy, renames the macro
+  # to @draft_name (unless empty or another macro's), and keeps @macro_name following the rename.
+  action :save_macro do
+    edges = Morningstar.clean_edges(@draft_ml10x_edges)
+    if edges == ""
+      @draft_macros = Macros.without(@draft_macros, @editing_macro, 65)
+    else
+      @draft_macros = Macros.put(@draft_macros, @editing_macro, 65, edges)
+    end
+    ml_name = Morningstar.clean_text(@draft_ml10x_name)
+    if ml_name == ""
+      @draft_macros = Macros.without(@draft_macros, @editing_macro, 66)
+    else
+      @draft_macros = Macros.put(@draft_macros, @editing_macro, 66, ml_name)
+    end
+    saved_as = @editing_macro
+    if Macros.rename(@draft_macros, @editing_macro, @draft_name) != @draft_macros
+      @draft_macros = Macros.rename(@draft_macros, @editing_macro, @draft_name)
+      saved_as = Pedals.clean_name(@draft_name)
+    end
+    @user_macros = @draft_macros
+    if @macro_name == @editing_macro
+      @macro_name = saved_as
+    end
+    list_macros
+    close_menu
+  end
+
+  # A pedal's tile pressed (a Tile emits 1): out of the macro, it goes in as it is now; in, it is left out (bypassed
+  # when the macro is pressed), with its expression and tempo settings.
+  action :macro_toggle, slot: :i64, v: :i64 do
+    was_in = Macros.message(@draft_macros, @editing_macro, slot) != ""
+    if was_in
+      @draft_macros = Macros.without_pedal(@draft_macros, @editing_macro, slot)
+    end
+    if !was_in
+      @draft_macros = Macros.put(@draft_macros, @editing_macro, slot, Meris.message(@sysex, slot))
+    end
+  end
+
+  # A pedal's preset in the macro, picked by name (factory or yours).
+  action :macro_preset, slot: :i64, name: :string do
+    @draft_macros = Macros.put(@draft_macros, @editing_macro, slot, Pedals.message_for(@user_presets, slot, name))
+  end
+
+  # A pedal's EXPRESSION or TEMPO toggle (key slot + 10 or slot + 20, kept as "1" while the macros page's control
+  # leaves that pedal out).
+  action :macro_flag, key: :i64 do
+    was_out = Macros.message(@draft_macros, @editing_macro, key) != ""
+    if was_out
+      @draft_macros = Macros.without(@draft_macros, @editing_macro, key)
+    end
+    if !was_out
+      @draft_macros = Macros.put(@draft_macros, @editing_macro, key, "1")
+    end
+  end
+
+  # The Mobius' tile: in, at preset 0 (then picked); in already, left out (turned off when the macro is
+  # pressed), with its expression settings.
+  action :mobius_toggle, v: :i64 do
+    was_in = Macros.number(@draft_macros, @editing_macro, 5) >= 0
+    if was_in
+      @draft_macros = Macros.without_pedal(@draft_macros, @editing_macro, 5)
+    end
+    if !was_in
+      @draft_macros = Macros.put(@draft_macros, @editing_macro, 5, "0")
+    end
+  end
+
+  # The Mobius' preset in the macro, 0-199, picked from its dropdown.
+  action :mobius_preset, text: :string do
+    @draft_macros = Macros.put(@draft_macros, @editing_macro, 5, "#{text.to_i.clamp(0, 199)}")
+  end
+
+  # An expression setting in the macro being edited for pedal `slot` (offset 30: its CC, 40: its heel, 50: its toe),
+  # 0-127, picked from its dropdown.
+  action :macro_number, slot: :i64, offset: :i64, text: :string do
+    @draft_macros = Macros.put(@draft_macros, @editing_macro, slot + offset, "#{text.to_i.clamp(0, 127)}")
+  end
+
+  # The macros page's expression: each pedal in the macro last pressed (and on) whose EXPRESSION is in the macro
+  # (no "1" at slot + 10) sent the macro's CC for it (its expression CC, 4 on a Meris and 100 on the Mobius, unless
+  # changed: one knob's CC works too) at the fader's place between the macro's heel and toe values for it. The
+  # value is kept where the app keeps that CC: the pedal's expression, or a Mobius CC; a Meris knob's CC is only sent.
+  action :macro_set_expression, v: :i64 do
+    @macro_expression = v
+    (0..5).each do |s|
+      if @macro_name != "" && Macros.message(@user_macros, @macro_name, s) != "" &&
+         Macros.message(@user_macros, @macro_name, s + 10) == "" && Meris.byte(@channels, s) > 0
+        if Macros.setting(@user_macros, @macro_name, s + 30, (s == 5 ? 100 : 4)) == (s == 5 ? 100 : 4)
+          @expressions = Meris.put(@expressions, s, Macros.scaled(@user_macros, @macro_name, s, v))
+        end
+        if s == 5
+          @mobius = Mobius.set(@mobius, Macros.setting(@user_macros, @macro_name, 35, 100),
+                               Macros.scaled(@user_macros, @macro_name, 5, v))
+        end
+        Midi.send_cc(@port, Meris.byte(@channels, s), Macros.setting(@user_macros, @macro_name, s + 30, (s == 5 ? 100 : 4)),
+                     Macros.scaled(@user_macros, @macro_name, s, v))
+      end
+    end
+  end
+
+  # The macros page's tempo: likewise for TEMPO (slot + 20), each pedal's tempo byte set and sent CC 15.
+  action :macro_set_tempo, v: :i64 do
+    @macro_tempo = v
+    (0..4).each do |s|
+      if @macro_name != "" && Macros.message(@user_macros, @macro_name, s) != "" &&
+         Macros.message(@user_macros, @macro_name, s + 20) == "" && Meris.byte(@channels, s) > 0
+        @sysex = Meris.set(@sysex, s, 25, v)
+        Midi.send_cc(@port, Meris.byte(@channels, s), 15, v)
+      end
+    end
+  end
+
+  # ALL OFF: every pedal that is on is bypassed (CC 14 at 0 for Meris; CC 102 at 0 for the Mobius), and no macro
+  # remains chosen.
+  action :all_off do
+    (0..4).each do |s|
+      if Meris.byte(@channels, s) > 0
+        @sysex = Meris.set(@sysex, s, 21, 0)
+        Midi.send_cc(@port, Meris.byte(@channels, s), 14, 0)
+      end
+    end
+    if Meris.byte(@channels, 5) > 0
+      @mobius = Mobius.set(@mobius, 102, 0)
+      Midi.send_cc(@port, Meris.byte(@channels, 5), 102, 0)
+    end
+    if Morningstar.build_all_custom_loops_bypass_sysex(@custom_loops) != ""
+      Midi.send_sysex(@port, Morningstar.build_all_custom_loops_bypass_sysex(@custom_loops))
+    end
+    @macro_name = ""
+  end
+
+  action :connect_to, name: :string do
+    @port = name
+    @connected = false
+    Midi.connect(name, then: :set_connected)
+  end
+
+  action :mc8_channel_down do
+    @mc8_channel = (@mc8_channel - 1).clamp(0, 16)
+  end
+
+  action :mc8_channel_up do
+    @mc8_channel = (@mc8_channel + 1).clamp(0, 16)
+  end
+
+  action :ml10x_channel_down do
+    @ml10x_channel = (@ml10x_channel - 1).clamp(0, 16)
+  end
+
+  action :ml10x_channel_up do
+    @ml10x_channel = (@ml10x_channel + 1).clamp(0, 16)
+  end
+
+  action :nux_channel_down do
+    @nux_channel = (@nux_channel - 1).clamp(0, 16)
+  end
+
+  action :nux_channel_up do
+    @nux_channel = (@nux_channel + 1).clamp(0, 16)
+  end
+
+  action :ml10x_loop_set, slot: :i64, text: :string do
+    @ml10x_loops = Morningstar.ml10x_loop_set(@ml10x_loops, slot, text)
+    sync_draft_chain
+  end
+
+  # Sync @custom_loop_rows from @custom_loops (and active flags from @draft_macros when editing a macro).
+  action :sync_custom_loops do
+    @custom_loop_rows.clear
+    n = Morningstar.custom_loop_count(@custom_loops)
+    if n > 0
+      (0..(n - 1)).each do |i|
+        cname = Morningstar.custom_loop_name_at(@custom_loops, i)
+        clid = Morningstar.custom_loop_id_at(@custom_loops, i)
+        active = @editing_macro != "" && Morningstar.macro_custom_has(@draft_macros, @editing_macro, cname)
+        @custom_loop_rows << CustomLoopRow.new(id: i, name: cname, loop_id: clid, active: active)
+      end
+    end
+  end
+
+  action :set_new_custom_loop_id, text: :string do
+    @new_custom_loop_id = text
+  end
+
+  action :add_custom_loop_named, name: :string do
+    clean = Morningstar.custom_loop_clean_name(name)
+    if clean != ""
+      @custom_loops = Morningstar.custom_loop_add(@custom_loops, clean, @new_custom_loop_id)
+      @new_custom_loop_name = ""
+      sync_custom_loops
+      sync_draft_chain
+    end
+  end
+
+  action :add_custom_loop do
+    add_custom_loop_named @new_custom_loop_name
+  end
+
+  action :custom_loop_step, name: :string, delta: :i64 do
+    @custom_loops = Morningstar.custom_loop_step_loop(@custom_loops, name, delta)
+    sync_custom_loops
+    sync_draft_chain
+  end
+
+  action :custom_loop_set, name: :string, text: :string do
+    @custom_loops = Morningstar.custom_loop_set_loop(@custom_loops, name, text)
+    sync_custom_loops
+    sync_draft_chain
+  end
+
+  action :ask_rename_custom_loop, name: :string do
+    @renaming_custom_loop = name
+  end
+
+  action :cancel_rename_custom_loop do
+    @renaming_custom_loop = ""
+  end
+
+  action :rename_custom_loop, name: :string do
+    if @renaming_custom_loop != ""
+      old = @renaming_custom_loop
+      updated = Morningstar.custom_loop_rename(@custom_loops, old, name)
+      if updated != @custom_loops
+        clean = Morningstar.custom_loop_clean_name(name)
+        @custom_loops = updated
+        @user_macros = Morningstar.macro_custom_rename_all(@user_macros, old, clean)
+        if @draft_macros != ""
+          @draft_macros = Morningstar.macro_custom_rename_all(@draft_macros, old, clean)
+        end
+      end
+      @renaming_custom_loop = ""
+      sync_custom_loops
+      sync_draft_chain
+    end
+  end
+
+  action :remove_custom_loop, name: :string do
+    @custom_loops = Morningstar.custom_loop_remove(@custom_loops, name)
+    @user_macros = Morningstar.macro_custom_remove_all(@user_macros, name)
+    if @draft_macros != ""
+      @draft_macros = Morningstar.macro_custom_remove_all(@draft_macros, name)
+    end
+    if @renaming_custom_loop == name
+      @renaming_custom_loop = ""
+    end
+    sync_custom_loops
+    sync_draft_chain
+  end
+
+  action :macro_custom_toggle, name: :string do
+    @draft_macros = Morningstar.macro_custom_toggle(@draft_macros, @editing_macro, name)
+    sync_custom_loops
+  end
+
+  # Drops the cached MIDI connections and reconnects to the chosen port (MAIN MENU's RESYNC).
+  action :resync_midi do
+    Midi.reset
+    @connected = false
+    if @port != ""
+      Midi.connect(@port, then: :set_connected)
+    end
+  end
+
+  action :set_connected, ok: :bool do
+    @connected = ok
+  end
+
+  # Live MCP -> GPUI command loop: parks one long-poll on `midi_mcp.ui_watch`, dispatches every returned
+  # command straight to Macrocosm's own actions (animating knobs/pedals on screen + sending MIDI), and re-arms.
+  action :ui_watch_start do
+    if !@ui_watching
+      @ui_watching = true
+      MidiMcp.ui_watch(@ui_cursor, then: :ui_watched, fail: :ui_watch_lost)
+    end
+  end
+
+  action :ui_watched, answer: :string do
+    @ui_watching = false
+    gen = Morningstar.ui_field(answer, 0, 0).to_i
+    was = @ui_cursor
+    @ui_cursor = gen
+    if was >= 0 && gen > was
+      (Morningstar.ui_count(answer) - 1).times do |i|
+        op = Morningstar.ui_field(answer, i + 1, 0)
+        a1 = Morningstar.ui_field(answer, i + 1, 1)
+        a2 = Morningstar.ui_field(answer, i + 1, 2)
+        a3 = Morningstar.ui_field(answer, i + 1, 3)
+        if op == "pedal"
+          choose_pedal a1
+        elsif op == "page"
+          show_page a1
+        elsif op == "turn"
+          turn a1.to_i, a2.to_i
+        elsif op == "choose"
+          choose a1.to_i, a2.to_i, a3.to_i
+        elsif op == "exp"
+          set_expression a1.to_i
+        elsif op == "mobius_cc"
+          mobius_cc a1.to_i, a2.to_i
+        elsif op == "mobius_prog"
+          mobius_program a1
+        elsif op == "recall"
+          recall a1
+        elsif op == "macro"
+          recall_macro a1
+        elsif op == "connect"
+          connect_to a1
+        elsif op == "all_off"
+          all_off
+        elsif op == "appearance"
+          set_appearance a1
+        elsif op == "import_file"
+          @backup_path = a1
+          if a2 == "replace"
+            import_backup_replace
+          else
+            import_backup_merge
+          end
+        elsif op == "backup_now"
+          backup_now
+        end
+      end
+    end
+    ui_watch_start
+  end
+
+  action :ui_watch_lost, _err: :string do
+    @ui_watching = false
+    @ui_cursor = -1
+    after(300, :ui_watch_start)
+  end
+
+  # Per-macro Morningstar MC8 Pro / ML10X draft config (keys 60-66 in @draft_macros) and live push actions
+  # (dispatched over the composed `midi_mcp` server).
+  action :macro_mc8_bank_down do
+    @draft_macros = Macros.put(@draft_macros, @editing_macro, 60, "#{(Macros.setting(@draft_macros, @editing_macro, 60, 1) - 1).clamp(1, 128)}")
+  end
+
+  action :macro_mc8_bank_up do
+    @draft_macros = Macros.put(@draft_macros, @editing_macro, 60, "#{(Macros.setting(@draft_macros, @editing_macro, 60, 1) + 1).clamp(1, 128)}")
+  end
+
+  action :macro_mc8_preset_down do
+    @draft_macros = Macros.put(@draft_macros, @editing_macro, 61, "#{(Macros.setting(@draft_macros, @editing_macro, 61, 0) - 1).clamp(0, 23)}")
+  end
+
+  action :macro_mc8_preset_up do
+    @draft_macros = Macros.put(@draft_macros, @editing_macro, 61, "#{(Macros.setting(@draft_macros, @editing_macro, 61, 0) + 1).clamp(0, 23)}")
+  end
+
+  action :macro_mc8_exp_down do
+    @draft_macros = Macros.put(@draft_macros, @editing_macro, 62, "#{(Macros.setting(@draft_macros, @editing_macro, 62, 0) - 1).clamp(0, 4)}")
+  end
+
+  action :macro_mc8_exp_up do
+    @draft_macros = Macros.put(@draft_macros, @editing_macro, 62, "#{(Macros.setting(@draft_macros, @editing_macro, 62, 0) + 1).clamp(0, 4)}")
+  end
+
+  action :macro_ml10x_mode, mode: :string do
+    @draft_macros = Macros.put(@draft_macros, @editing_macro, 64, mode)
+  end
+
+  action :macro_ml10x_pc_down do
+    cur = Macros.number(@draft_macros, @editing_macro, 67)
+    if cur <= 0
+      @draft_macros = Macros.without(@draft_macros, @editing_macro, 67)
+    else
+      @draft_macros = Macros.put(@draft_macros, @editing_macro, 67, "#{cur - 1}")
+    end
+  end
+
+  action :macro_ml10x_pc_up do
+    cur = Macros.number(@draft_macros, @editing_macro, 67)
+    next_pc = cur < 0 ? 0 : (cur + 1).clamp(0, 127)
+    @draft_macros = Macros.put(@draft_macros, @editing_macro, 67, "#{next_pc}")
+  end
+
+  action :sync_draft_chain do
+    @draft_chain.clear
+    n = Morningstar.ml10x_chain_count(@draft_ml10x_edges)
+    if n > 0
+      (0..(n - 1)).each do |i|
+        lid = Morningstar.ml10x_chain_loop_at(@draft_ml10x_edges, i)
+        @draft_chain << ChainStep.new(
+          id: i,
+          loop_id: lid,
+          label: Morningstar.ml10x_loop_pedal_label(@ml10x_loops, @custom_loops, lid),
+          bypassed: Morningstar.ml10x_chain_bypassed_at(@draft_ml10x_edges, i),
+        )
+      end
+    end
+    @ml10x_loop_buttons.clear
+    bn = Morningstar.ml10x_loop_button_count(@ml10x_loops, @custom_loops, @draft_ml10x_edges)
+    if bn > 0
+      (0..(bn - 1)).each do |i|
+        bid = Morningstar.ml10x_loop_button_at(@ml10x_loops, @custom_loops, @draft_ml10x_edges, i)
+        @ml10x_loop_buttons << LoopButton.new(
+          id: i,
+          loop_id: bid,
+          label: Morningstar.ml10x_loop_pedal_label(@ml10x_loops, @custom_loops, bid),
+          in_chain: Morningstar.ml10x_chain_has(@draft_ml10x_edges, bid),
+        )
+      end
+    end
+  end
+
+  action :macro_chain_toggle, loop_id: :string do
+    @draft_ml10x_edges = Morningstar.ml10x_chain_toggle(@draft_ml10x_edges, loop_id)
+    @ms_status = ""
+    sync_draft_chain
+  end
+
+  action :macro_chain_left, idx: :i64 do
+    @draft_ml10x_edges = Morningstar.ml10x_chain_move(@draft_ml10x_edges, idx, -1)
+    sync_draft_chain
+  end
+
+  action :macro_chain_right, idx: :i64 do
+    @draft_ml10x_edges = Morningstar.ml10x_chain_move(@draft_ml10x_edges, idx, 1)
+    sync_draft_chain
+  end
+
+  action :macro_chain_bypass, idx: :i64 do
+    @draft_ml10x_edges = Morningstar.ml10x_chain_toggle_bypass(@draft_ml10x_edges, idx)
+    sync_draft_chain
+  end
+
+  action :macro_chain_from_pedals do
+    built = Morningstar.ml10x_chain_from_pedals(@ml10x_loops, @custom_loops, @draft_macros, @editing_macro, @channels)
+    if built == ""
+      @ms_status = "assign ML10X loops to active pedals or custom loops in MAIN MENU first"
+    else
+      @draft_ml10x_edges = built
+      @ms_status = ""
+      sync_draft_chain
+    end
+  end
+
+  action :macro_chain_parallel do
+    if Morningstar.ml10x_chain_count(@draft_ml10x_edges) < 2
+      @ms_status = "add at least 2 loops to build a parallel split"
+    else
+      @draft_ml10x_edges = Morningstar.ml10x_chain_make_parallel(@draft_ml10x_edges)
+      @draft_macros = Macros.put(@draft_macros, @editing_macro, 64, "advanced")
+      @ms_status = ""
+      sync_draft_chain
+    end
+  end
+
+  action :macro_chain_clear do
+    @draft_ml10x_edges = ""
+    @ms_status = ""
+    sync_draft_chain
+  end
+
+  action :push_macro, name: :string do
+    if @port == ""
+      @ms_status = "select a MIDI output port in MAIN MENU first"
+    else
+      embed = Macros.message(@user_macros, name, 63) == "1"
+      edges = Macros.message(@user_macros, name, 65)
+      edge_err = embed ? Morningstar.ml10x_edges_error(edges) : ""
+      msgs = Morningstar.build_macro_mc8_messages(@user_macros, name, @channels, @ml10x_channel, @custom_loops)
+      slots = Morningstar.mc8_message_slot_count(msgs)
+      if embed && edges == ""
+        @ms_status = "ML10X embed is ON but routing edges are empty"
+      elsif edge_err != ""
+        @ms_status = "invalid ML10X edges: #{edge_err}"
+      elsif slots < 0
+        @ms_status = "invalid MC8 Pro message encoding"
+      elsif slots > 32
+        @ms_status = "macro needs #{slots} MC8 Pro slots (max 32)"
+      else
+        bank = Macros.setting(@user_macros, name, 60, 1).clamp(1, 128)
+        preset = Macros.setting(@user_macros, name, 61, 0).clamp(0, 23)
+        exp = Macros.setting(@user_macros, name, 62, 0).clamp(0, 4)
+        exps = exp > 0 ? Morningstar.build_macro_mc8_exp(@user_macros, name, @channels) : ""
+        @ms_status = "pushing #{name} (#{slots}/32 slots) to MC8 Pro #{bank}#{Morningstar.preset_letter(preset)}..."
+        MidiMcp.mc8_push_macro(bank, preset, name, [msgs], exp, [exps], @port, then: :ms_done, fail: :ms_failed)
+      end
+    end
+  end
+
+  action :macro_ml10x_send, persist: :bool do
+    edges = Morningstar.clean_edges(@draft_ml10x_edges)
+    edge_err = Morningstar.ml10x_edges_error(edges)
+    if @port == ""
+      @ms_status = "select a MIDI output port in MAIN MENU first"
+    elsif edges == ""
+      @ms_status = "enter ML10X routing edges first"
+    elsif edge_err != ""
+      @ms_status = "invalid ML10X edges: #{edge_err}"
+    else
+      mode = Macros.message(@draft_macros, @editing_macro, 64) == "advanced" ? "advanced" : "simple"
+      cleaned_name = Morningstar.clean_text(@draft_ml10x_name)
+      ml_name = cleaned_name == "" ? @draft_name : cleaned_name
+      save_flag = mode == "advanced" ? true : persist
+      @ms_status = save_flag ? "saving ML10X slot..." : "sending live ML10X routing (RAM)..."
+      MidiMcp.ml10x_route(mode, edges, ml_name, save_flag, @port, then: :ms_done, fail: :ms_failed)
+    end
+  end
+
+  action :ms_done, answer: :string do
+    @ms_status = Morningstar.ui_field(answer, 0, 0)
+  end
+
+  action :ms_failed, err: :string do
+    @ms_status = err
+  end
+
+  # The layout follows the window's width. Wide (1240px and up): three columns — the pedals as tiles down the
+  # left, the pedal in the middle and the expression column on the right, each box in a 3px black frame. Narrow: the
+  # pedal alone, the window's width up to 872px, with the tiles across its top, and every control on its pages a knob
+  # but Tap (or Swell) and Bypass (pedals/).
+  #
+  # The pedal: across the top MACROS, MAIN MENU, PRESETS (named for the preset the pedal is set to) and + PRESET;
+  # under them the panel on the enclosure colour.
+
+  # The pedal's page, filling the panel.
+  partial :pedal_pages do
+    column :w_full, :flex_1 do
+      if @slot == 0
+        enzo_page
+      end
+      if @slot == 1
+        hedra_page
+      end
+      if @slot == 2
+        polymoon_page
+      end
+      if @slot == 3
+        mercury7_page
+      end
+      if @slot == 4
+        ottobit_jr_page
+      end
+      if @slot == 5
+        mobius_page
+      end
+    end
+  end
+
+  # The open dialog, if any.
+  partial :dialogs do
+    div do
+      if @menu == "menu"
+        menu_dialog
+      end
+      if @menu == "presets"
+        presets_dialog
+      end
+      if @menu == "macro"
+        macro_dialog
+      end
+    end
+  end
+
+  # Wide: unboxed hairline pedal header and monochrome faceplate stage (840 x 772 min).
+  partial :pedal_column do |w|
+    column gap: 3, w: w do
+      row :w_full, :items_center, :justify_between, gap: 3, h: 40, pb: 2,
+          border_b: 1, border_color: @border_hairline do
+        row :items_center, gap: 3, min_w: 0 do
+          text @pedal.upcase, font: @font_display, text_size: :lg, weight: :bold, color: @foreground
+          text (@connected ? "#{@port} · CH #{@channel}" : "NO MIDI"), font: @font_mono_ui, text_size: :xs,
+               color: (@connected ? @muted_foreground : @signal)
+        end
+        if @slot == 5
+          row :flex_none, :items_center, w: 220 do
+            mobius_preset_box
+          end
+        end
+        if @slot != 5
+          row :flex_none, :items_center, gap: 2 do
+            row :items_center, :justify_center, :cursor_pointer, h: 30, px: 3, rounded: :radius,
+                border: 1, border_color: @border_strong, bg: @panel, color: @foreground, transition: 150,
+                hover: { bg: @hover_bg, border_color: @accent }, on_click: [:show_menu, "presets"] do
+              text "PRESETS: #{@preset_status.upcase}", font: @font_hud, text_size: :xs, weight: :bold
+            end
+            row :items_center, :justify_center, :cursor_pointer, h: 30, px: 3, rounded: :radius,
+                border: 1, border_color: @border_strong, bg: @panel, color: @foreground, transition: 150,
+                hover: { bg: @hover_bg, border_color: @accent }, on_click: :add_preset do
+              text "+ PRESET", font: @font_hud, text_size: :xs, weight: :bold
+            end
+          end
+        end
+      end
+      column :relative, :overflow_hidden, gap: 4, w: w, min_h: 772, p: 10, border: 1, border_color: @border_strong,
+             rounded: :radius, bg: @body, color: @on_body, transition: { ms: 180, ease: :ease_in_out } do
+        svg "art/greebles/mk-corner-tl.svg", :absolute, left: 6, top: 6, size: 20, opacity: 35, color: @on_body
+        svg "art/greebles/mk-corner-br.svg", :absolute, right: 6, bottom: 6, size: 20, opacity: 35, color: @on_body
+        pedal_pages
+      end
+    end
+  end
+
+  # Narrow: FUI narrow header, action bar, pedal tiles, and faceplate stage.
+  partial :pedal_stack do |w|
+    column gap: 2, w: w, min_h: window_height do
+      fui_narrow_bar
+      if window_width >= 760
+        row :w_full, gap: 2, px: 2 do
+          bar_action "MACROS", [:show_page, "macros"]
+          bar_button "MAIN MENU", "menu"
+          if @slot == 5
+            mobius_preset_box
+          end
+          if @slot != 5
+            bar_button "PRESETS: #{@preset_status.upcase}", "presets"
+            bar_action "+ PRESET", :add_preset
+          end
+        end
+      end
+      if window_width < 760
+        row :w_full, gap: 2, px: 2 do
+          bar_action "MACROS", [:show_page, "macros"]
+          bar_button "MAIN MENU", "menu"
+          if @slot != 5
+            bar_action "+ PRESET", :add_preset
+          end
+        end
+        row :w_full, px: 2 do
+          if @slot == 5
+            mobius_preset_box
+          end
+          if @slot != 5
+            bar_button "PRESETS: #{@preset_status.upcase}", "presets"
+          end
+        end
+      end
+      row :w_full, :justify_center, gap: 1, py: 1, bg: @border_hairline do
+        if Meris.byte(@channels, 1) > 0
+          pedal_tile "Hedra", "hedra", ((w - 20) / 6).min(128), fill: 78, wide: ((w - 20) % 6 > 0 ? 1 : 0)
+        end
+        if Meris.byte(@channels, 0) > 0
+          pedal_tile "Enzo", "enzo", ((w - 20) / 6).min(128), fill: 78, wide: ((w - 20) % 6 > 1 ? 1 : 0)
+        end
+        if Meris.byte(@channels, 5) > 0
+          pedal_tile "Mobius", "mobius", ((w - 20) / 6).min(128), fill: 78, wide: ((w - 20) % 6 > 2 ? 1 : 0)
+        end
+        if Meris.byte(@channels, 2) > 0
+          pedal_tile "Polymoon", "polymoon", ((w - 20) / 6).min(128), fill: 78, wide: ((w - 20) % 6 > 3 ? 1 : 0)
+        end
+        if Meris.byte(@channels, 3) > 0
+          pedal_tile "Mercury7", "mercury7", ((w - 20) / 6).min(128), fill: 78, wide: ((w - 20) % 6 > 4 ? 1 : 0)
+        end
+        if Meris.byte(@channels, 4) > 0
+          pedal_tile "Ottobit Jr", "ottobit_jr", ((w - 20) / 6).min(128), fill: 78, wide: 0
+        end
+      end
+      column :relative, :overflow_hidden, :flex_1, gap: 4, w: w, p: (window_width >= 760 ? 24 : 8), bg: @body,
+             color: @on_body, transition: { ms: 180, ease: :ease_in_out } do
+        pedal_pages
+      end
+    end
+  end
+
+  # Right column: recessed FUI Expression & Tempo hardware bay (146px wide).
+  partial :expression_column do |length|
+    column :items_center, :flex_none, gap: 4, w: 146, p: 3, bg: @panel, border: 1, border_color: @border_strong,
+           rounded: :radius do
+      column :items_center, gap: 1 do
+        text "EXPRESSION", font: @font_hud, text_size: :xs, color: @muted_foreground
+        text "#{@expression}", font: @font_mono_ui, text_size: :sm, weight: :bold, color: @accent
+      end
+      fader value: @expression, on_change: :set_expression, length: length, track: @border_strong,
+            recess: @recess, accent: @accent, thumb: @accent_ink
+      # The Mobius' tempo is its Speed knob, CC 17.
+      if @slot == 5
+        knob value: Mobius.value(@mobius, 17), label: "Tempo", ring: @border_strong, cap: @panel,
+             accent: @accent, hairline: @border_strong, on_change: [:mobius_cc, 17]
+      end
+      if @slot != 5
+        knob value: Meris.at(@sysex, @slot, 25), label: "Tempo", ring: @border_strong, cap: @panel,
+             accent: @accent, hairline: @border_strong, on_change: [:choose, 15, 25]
+      end
+      svg "art/greebles/mk-meter.svg", w: 96, h: 36, color: @border_strong
+    end
+  end
+
+  view :Macrocosm do
+    div :relative, :size_full, :cursor_crosshair, bg: :background, color: :foreground, font: @font_hud do
+      # Wide (>= 1240): Left MiksKS Rail (112) | Center Stage (Backdrop Greebles + 3-col Workspace) | Right MiksKS Rail (112).
+      if window_width >= 1240
+        row :size_full do
+          fui_left_rail
+          div :relative, :flex_1, :h_full, :overflow_hidden do
+            fui_bg_greebles
+            column :relative, :size_full, :items_center, :justify_center, gap: 2, px: 3, py: 2, scroll: :y do
+              if @page == "macros"
+                row :items_center, :justify_center, gap: 3 do
+                  div :flex_none, w: 136
+                  macros_column 840
+                  macro_expression_column 480
+                end
+              end
+              if @page != "macros"
+                row :items_center, :justify_center, gap: 3 do
+                  column :flex_none, gap: 2, w: 136 do
+                    if Meris.byte(@channels, 1) > 0
+                      pedal_tile "Hedra", "hedra", 130
+                    end
+                    if Meris.byte(@channels, 0) > 0
+                      pedal_tile "Enzo", "enzo", 130
+                    end
+                    if Meris.byte(@channels, 5) > 0
+                      pedal_tile "Mobius", "mobius", 130
+                    end
+                    if Meris.byte(@channels, 2) > 0
+                      pedal_tile "Polymoon", "polymoon", 130
+                    end
+                    if Meris.byte(@channels, 3) > 0
+                      pedal_tile "Mercury7", "mercury7", 130
+                    end
+                    if Meris.byte(@channels, 4) > 0
+                      pedal_tile "Ottobit Jr", "ottobit_jr", 130
+                    end
+                  end
+                  pedal_column 840
+                  expression_column 480
+                end
+              end
+            end
+          end
+          fui_right_rail
+        end
+      end
+      # Narrow (< 1240): cybernetic schematic backdrop + compact responsive console header + stacked stage.
+      if window_width < 1240
+        div :relative, :size_full, :overflow_hidden do
+          fui_bg_greebles
+          if @page == "macros"
+            column :relative, :size_full, :items_center, scroll: :y do
+              macros_stack window_width.min(872)
+            end
+          end
+          if @page != "macros"
+            column :relative, :size_full, :items_center, scroll: :y do
+              pedal_stack (window_width < 788 ? window_width : ((window_width.min(872) - 20) / 6) * 6 + 20)
+            end
+          end
+        end
+      end
+      dialogs
+    end
+  end
+
+
+  # Readable on every pedal's panel (the `readable` derive's four pairings).
+  law :enzo_reads do
+    choose_pedal "Enzo"
+    @readable
+  end
+
+  law :hedra_reads do
+    choose_pedal "Hedra"
+    @readable
+  end
+
+  law :polymoon_reads do
+    choose_pedal "Polymoon"
+    @readable
+  end
+
+  law :mercury7_reads do
+    choose_pedal "Mercury7"
+    @readable
+  end
+
+  law :ottobit_jr_reads do
+    choose_pedal "Ottobit Jr"
+    @readable
+  end
+
+  law :mobius_reads do
+    choose_pedal "Mobius"
+    @readable
+  end
+
+  # What the controls change and send.
+  law :every_pedal_starts_on_its_first_factory_preset do
+    @sysex == Pedals.factory && @preset_status == "SeriesSequence"
+  end
+
+  # Settings that hold only some pedals (the Hedra-only build stored 39 bytes) cannot be turned; init replaces them.
+  law :short_settings_are_not_turnable do
+    Meris.turn(Pedals.preset(1, "PitchEcho"), 1, 18, 5, 0) == Pedals.preset(1, "PitchEcho") && Meris.message(Pedals.preset(1, "PitchEcho"), 4) == ""
+  end
+
+  law :a_knob_turned_at_heel_sets_its_heel_byte_and_sends_its_cc do
+    connect_to "Out"
+    turn 18, 100
+    Meris.at(@sysex, 1, 11) == 100 && sent?(Midi.send_cc("Out", 2, 18, 100)) && @preset_status == "Edited"
+  end
+
+  law :a_knob_turned_at_toe_sets_its_toe_byte do
+    set_expression 127
+    turn 18, 20
+    Meris.at(@sysex, 1, 28) == 20 && Meris.knob(@sysex, 1, 18, @expression) == 20
+  end
+
+  law :each_pedal_keeps_its_own_settings_and_channel do
+    connect_to "Out"
+    turn 18, 100
+    choose_pedal "Mercury7"
+    turn 18, 7
+    choose_pedal "Hedra"
+    Meris.at(@sysex, 1, 11) == 100 && Meris.at(@sysex, 3, 11) == 7 && sent?(Midi.send_cc("Out", 4, 18, 7))
+  end
+
+  law :a_choice_sets_its_byte_and_sends_its_cc do
+    connect_to "Out"
+    choose 29, 23, 127
+    Meris.at(@sysex, 1, 23) == 127 && sent?(Midi.send_cc("Out", 2, 29, 127))
+  end
+
+  law :an_extra_leaves_the_sysex_alone do
+    before = @sysex
+    extra 31, 127
+    @sysex == before && Meris.byte(@extras, 1) == 127
+  end
+
+  law :recalling_a_preset_sets_and_sends_only_that_pedal do
+    connect_to "Out"
+    recall "PitchEcho"
+    Meris.message(@sysex, 1) == Pedals.preset(1, "PitchEcho") && Meris.message(@sysex, 0) == Meris.message(Pedals.factory, 0) &&
+      @preset_status == "PitchEcho" && sent?(Midi.send_sysex("Out", Pedals.preset(1, "PitchEcho")))
+  end
+
+  # Your presets: the menu's list follows them, and one recalls like a factory preset.
+  law :a_saved_preset_is_listed_and_recalls do
+    connect_to "Out"
+    turn 18, 5
+    save_preset "Mine"
+    turn 18, 90
+    recall "Mine"
+    @presets.size == 17 && Meris.at(@sysex, 1, 11) == 5 && @preset_status == "Mine" &&
+      sent?(Midi.send_sysex("Out", Pedals.message_for(@user_presets, 1, "Mine")))
+  end
+
+  law :plus_preset_saves_under_a_free_name do
+    add_preset
+    add_preset
+    @presets.size == 18 && Pedals.name_at(@user_presets, 1, 16) == "New preset" &&
+      Pedals.name_at(@user_presets, 1, 17) == "New preset 2" && @new_preset == 17
+  end
+
+  # A clone matches its original exactly: recalling the original names the original, not the clone.
+  law :recalling_a_cloned_preset_names_the_original do
+    clone_preset "PitchEcho"
+    recall "PitchEcho"
+    @preset_status == "PitchEcho"
+  end
+
+  # A preset of yours renamed keeps its settings and place, PRESETS follows it, and a factory name is refused.
+  law :a_renamed_preset_keeps_its_place_and_name do
+    save_preset "Mine"
+    ask_rename "Mine"
+    rename_preset "PitchEcho"
+    rename_preset " Yours "
+    @presets.size == 17 && Pedals.name_at(@user_presets, 1, 16) == "Yours" && @preset_status == "Yours" && @renaming == ""
+  end
+
+  law :a_factory_name_cannot_be_taken do
+    save_preset "PitchEcho"
+    @user_presets == "" && @presets.size == 16
+  end
+
+  law :a_cloned_preset_can_be_deleted do
+    clone_preset "PitchEcho"
+    delete_preset "PitchEcho copy"
+    @user_presets == "" && @presets.size == 16
+  end
+
+  # Macros: + MACRO keeps every pedal that is on as it is, and pressing the macro puts them back and sends them.
+  law :a_macro_keeps_the_pedals_on_and_recalls_them do
+    connect_to "Out"
+    channel_down 0
+    turn 18, 100
+    add_macro
+    turn 18, 5
+    recall_macro "New macro"
+    @macros.size == 1 && Meris.at(@sysex, 1, 11) == 100 && Macros.message(@user_macros, "New macro", 0) == "" &&
+      @macro_name == "New macro" && sent?(Midi.send_sysex("Out", Macros.message(@user_macros, "New macro", 1)))
+  end
+
+  # A pedal left out of a macro is bypassed when it is pressed, and the Mobius in it gets its bank and program.
+  law :a_macro_bypasses_pedals_left_out_and_sends_the_mobius do
+    connect_to "Out"
+    add_macro
+    edit_macro "New macro"
+    macro_toggle 0, 1
+    mobius_preset "130"
+    save_macro
+    recall_macro "New macro"
+    Meris.at(@sysex, 0, 21) == 0 && sent?(Midi.send_cc("Out", 1, 14, 0)) && sent?(Midi.send_cc("Out", 6, 102, 127)) &&
+      sent?(Midi.send_cc("Out", 6, 0, 1)) && sent?(Midi.send_pc("Out", 6, 2))
+  end
+
+  # The dialog changes a copy: CLOSE drops it, SAVE keeps it (a pedal's preset picked by name, its expression left out).
+  law :a_macro_edit_is_kept_only_when_saved do
+    add_macro
+    edit_macro "New macro"
+    macro_preset 1, "PitchEcho"
+    close_menu
+    dropped = Macros.message(@user_macros, "New macro", 1) != Pedals.preset(1, "PitchEcho")
+    edit_macro "New macro"
+    macro_preset 1, "PitchEcho"
+    macro_flag 11
+    save_macro
+    dropped && Macros.message(@user_macros, "New macro", 1) == Pedals.preset(1, "PitchEcho") &&
+      Macros.message(@user_macros, "New macro", 11) == "1" && @menu == ""
+  end
+
+  # The macros page's expression and tempo move the pedals of the macro last pressed, but not those left out of it
+  # (Enzo) or whose EXPRESSION (Polymoon) or TEMPO (Hedra) the macro leaves out.
+  law :macros_page_expression_and_tempo_move_the_macros_pedals do
+    connect_to "Out"
+    add_macro
+    edit_macro "New macro"
+    macro_toggle 0, 1
+    macro_flag 12
+    macro_flag 21
+    save_macro
+    recall_macro "New macro"
+    macro_set_expression 90
+    macro_set_tempo 3
+    Meris.byte(@expressions, 1) == 90 && Meris.byte(@expressions, 0) == 0 && Meris.byte(@expressions, 2) == 0 &&
+      sent?(Midi.send_cc("Out", 2, 4, 90)) && Meris.at(@sysex, 3, 25) == 3 && Meris.at(@sysex, 1, 25) != 3 &&
+      sent?(Midi.send_cc("Out", 4, 15, 3))
+  end
+
+  # A macro can point a pedal's expression at another CC and a range: Hedra's Mix-style CC 18 swept 20-40, the Mobius
+  # on its own expression CC 100 (the default) swept 0-127; Hedra's expression itself stays put.
+  law :a_macros_expression_sends_each_pedals_cc_within_its_range do
+    connect_to "Out"
+    add_macro
+    edit_macro "New macro"
+    macro_number 1, 30, "18"
+    macro_number 1, 40, "20"
+    macro_number 1, 50, "40"
+    mobius_toggle 1
+    save_macro
+    recall_macro "New macro"
+    macro_set_expression 127
+    sent?(Midi.send_cc("Out", 2, 18, 40)) && sent?(Midi.send_cc("Out", 6, 100, 127)) && Meris.byte(@expressions, 1) == 0 &&
+      Meris.byte(@expressions, 5) == 127 && Mobius.value(@mobius, 100) == 127
+  end
+
+  # With no macro pressed, they move nothing.
+  law :macros_page_expression_needs_a_macro do
+    before = @expressions
+    macro_set_expression 90
+    @expressions == before && @macro_expression == 90
+  end
+
+  law :a_macro_can_be_cloned_and_removed do
+    add_macro
+    clone_macro "New macro"
+    remove_macro "New macro"
+    @macros.size == 1 && @macros[0].name == "New macro copy"
+  end
+
+  # Per-macro MC8 Pro / ML10X config edits in MacroDialog are dropped on CLOSE, persisted on SAVE, and reflected on
+  # MacroRow's PUSH badge; pushing without a MIDI port reports a clear status message.
+  law :a_macros_mc8_and_ml10x_config_is_stored_per_macro do
+    add_macro
+    edit_macro "New macro"
+    macro_mc8_bank_up
+    macro_mc8_preset_up
+    close_menu
+    dropped = @macros[0].mc8 == "1A"
+    edit_macro "New macro"
+    macro_mc8_bank_up
+    macro_mc8_preset_up
+    macro_mc8_exp_up
+    macro_flag 63
+    macro_ml10x_mode "simple"
+    save_macro
+    push_macro "New macro"
+    dropped && @macros[0].mc8 == "2B" && Macros.setting(@user_macros, "New macro", 60, 1) == 2 &&
+      Macros.setting(@user_macros, "New macro", 61, 0) == 1 &&
+      Macros.setting(@user_macros, "New macro", 62, 0) == 1 &&
+      Macros.message(@user_macros, "New macro", 63) == "1" &&
+      Macros.message(@user_macros, "New macro", 64) == "simple" &&
+      @ms_status == "select a MIDI output port in MAIN MENU first"
+  end
+
+  # Dedicated MC8 Pro / ML10X channels are independent of the selected pedal's channel.
+  law :mc8_and_ml10x_have_dedicated_channels do
+    mc8_channel_down
+    ml10x_channel_down
+    choose_pedal "Enzo"
+    @mc8_channel == 14 && @ml10x_channel == 15 && @channel == 1
+  end
+
+  # ML10X loop wiring in MAIN MENU drives FROM PEDALS chain building, visual reordering, and live recall (PC + Simple RAM).
+  law :ml10x_chain_builder_and_macro_recall do
+    connect_to "Out"
+    ml10x_loop_set 0, "A"
+    ml10x_loop_set 2, "B"
+    add_macro
+    edit_macro "New macro"
+    macro_flag 63
+    macro_ml10x_pc_up
+    macro_ml10x_pc_up
+    macro_chain_from_pedals
+    built_len = @draft_chain.size
+    macro_chain_left 1
+    first_after_move = @draft_chain[0].loop_id
+    save_macro
+    recall_macro "New macro"
+    built_len == 2 && first_after_move == "B" && Macros.number(@user_macros, "New macro", 67) == 1 &&
+      sent?(Midi.send_pc("Out", 16, 1)) &&
+      sent?(Midi.send_sysex("Out", Morningstar.build_macro_ml10x_recall_sysex(@user_macros, "New macro")))
+  end
+
+  # Pre-push validation catches ML10X embed enabled with empty edges before dispatching to MC8 Pro.
+  law :push_macro_validates_empty_embedded_ml10x_edges do
+    connect_to "Out"
+    add_macro
+    edit_macro "New macro"
+    macro_flag 63
+    save_macro
+    push_macro "New macro"
+    @ms_status == "ML10X embed is ON but routing edges are empty"
+  end
+
+  law :all_off_bypasses_every_pedal_on do
+    connect_to "Out"
+    all_off
+    Meris.at(@sysex, 1, 21) == 0 && Meris.at(@sysex, 4, 21) == 0 && sent?(Midi.send_cc("Out", 2, 14, 0))
+  end
+
+  # The Mobius: each control keeps its CC (held to its range) and sends it on the Mobius' channel (6); TYPE is picked
+  # by name; its expression is CC 100.
+  law :a_mobius_control_keeps_its_cc_and_sends_it do
+    connect_to "Out"
+    choose_pedal "Mobius"
+    mobius_pick 19, "Destroyer"
+    mobius_cc 29, 90
+    set_expression 64
+    Mobius.value(@mobius, 19) == 10 && sent?(Midi.send_cc("Out", 6, 19, 10)) && Mobius.value(@mobius, 29) == 17 &&
+      sent?(Midi.send_cc("Out", 6, 29, 17)) && sent?(Midi.send_cc("Out", 6, 100, 64))
+  end
+
+  law :a_mobius_preset_sends_its_bank_and_program do
+    connect_to "Out"
+    choose_pedal "Mobius"
+    mobius_program "130"
+    @mobius_number == 130 && sent?(Midi.send_cc("Out", 6, 0, 1)) && sent?(Midi.send_pc("Out", 6, 2))
+  end
+
+  law :all_off_bypasses_the_mobius do
+    connect_to "Out"
+    choose_pedal "Mobius"
+    mobius_cc 102, 127
+    all_off
+    Mobius.value(@mobius, 102) == 0 && sent?(Midi.send_cc("Out", 6, 102, 0))
+  end
+
+  law :switching_pedals_moves_the_metal do
+    before = @sheen_left * 1000 + @sheen_top
+    choose_pedal "Enzo"
+    @sheen_left * 1000 + @sheen_top != before && @sheen_left <= 0 && @sheen_left >= -300 && @sheen_top >= -300
+  end
+
+  law :switching_pedals_lists_their_presets do
+    choose_pedal "Enzo"
+    @presets.size == 16 && @presets[0].name == "PolySwell"
+  end
+
+  law :a_channel_steps_within_0_to_16 do
+    channel_down 0
+    channel_down 0
+    channel_up 4
+    Meris.byte(@channels, 0) == 0 && Meris.byte(@channels, 4) == 6
+  end
+
+  # Channel 0 hides a pedal: the one shown moves to the first still on, and turning it on again leaves the choice alone.
+  law :turning_the_shown_pedal_off_shows_the_first_on do
+    channel_down 1
+    channel_down 1
+    off = @pedal
+    channel_up 1
+    off == "Enzo" && @pedal == "Enzo" && Meris.byte(@channels, 1) == 1
+  end
+
+
+  # Sharing a preset writes a `macrocosm-v1` JSON bundle to clipboard; importing it merges idempotently.
+  law :preset_share_and_idempotent_import do
+    choose_pedal "Enzo"
+    save_preset "Custom Lead"
+    share_preset "Custom Lead"
+    bundle = Library.export_preset(0, "Custom Lead", Meris.message(@sysex, 0))
+    delete_preset "Custom Lead"
+    before = Pedals.count(@user_presets, 0)
+    apply_import_text bundle, 0, false
+    after_first = Pedals.count(@user_presets, 0)
+    apply_import_text bundle, 0, false
+    after_second = Pedals.count(@user_presets, 0)
+    sent?(Clipboard.write(bundle)) && after_first == before + 1 && after_second == after_first
+  end
+
+  # Custom non-MIDI distortion loops: CRUD in MAIN MENU, toggle per-macro, FROM PEDALS mono-in-series chain,
+  # live ml10x_ctrl engage/bypass on recall when routing isn't embedded, and bypass on ALL OFF.
+  law :custom_non_midi_distortion_loops_chain_recall_and_all_off do
+    connect_to "Out"
+    set_new_custom_loop_id "A TIP"
+    add_custom_loop_named "RAT"
+    set_new_custom_loop_id "A RING"
+    add_custom_loop_named "Big Muff"
+    ml10x_loop_set 1, "C"
+    add_macro
+    edit_macro "New macro"
+    macro_custom_toggle "RAT"
+    macro_chain_from_pedals
+    chain_first = @draft_chain[0].loop_id
+    chain_label = @draft_chain[0].label
+    btn_count = @ml10x_loop_buttons.size
+    save_macro
+    recall_macro "New macro"
+    eng = Morningstar.build_macro_custom_loop_engage_sysex(@custom_loops, @user_macros, "New macro")
+    byp = Morningstar.build_macro_custom_loop_bypass_sysex(@custom_loops, @user_macros, "New macro")
+    all_byp = Morningstar.build_all_custom_loops_bypass_sysex(@custom_loops)
+    all_off
+    @custom_loop_rows.size == 2 && chain_first == "A TIP" && chain_label == "A TIP: RAT" && btn_count == 6 &&
+      eng != "" && byp != "" && all_byp != "" &&
+      sent?(Midi.send_sysex("Out", eng)) &&
+      sent?(Midi.send_sysex("Out", byp)) &&
+      sent?(Midi.send_sysex("Out", all_byp))
+  end
+
+  # Full library backup + restore round-trips presets, macros, channels, ML10X loop wiring, and custom loops.
+  law :library_backup_and_restore_roundtrip do
+    choose_pedal "Hedra"
+    save_preset "Minor Lead"
+    ml10x_loop_set 1, "B"
+    set_new_custom_loop_id "A TIP"
+    add_custom_loop_named "RAT"
+    mc8_channel_down
+    add_macro
+    snap = Library.export_backup(@user_presets, @user_macros, @channels, @mc8_channel, @ml10x_channel, @ml10x_loops, @custom_loops)
+    delete_preset "Minor Lead"
+    remove_macro "New macro"
+    ml10x_loop_set 1, ""
+    remove_custom_loop "RAT"
+    mc8_channel_up
+    apply_import_text snap, -1, true
+    Pedals.message_for(@user_presets, 1, "Minor Lead") != "" &&
+      Macros.count(@user_macros) == 1 &&
+      @mc8_channel == 14 &&
+      Morningstar.ml10x_loop_get(@ml10x_loops, 1) == "B" &&
+      Morningstar.custom_loop_count(@custom_loops) == 1 &&
+      Morningstar.custom_loop_name_at(@custom_loops, 0) == "RAT"
+  end
+
+  # All 3 console modes (bio/tokyo/orbital) x 2 appearances (dark/light) read cleanly across all pedals.
+  law :all_console_modes_and_appearances_read do
+    ok = true
+    set_console_mode "bio"
+    set_appearance "dark"
+    choose_pedal "Enzo"
+    ok = ok && @readable
+    choose_pedal "Hedra"
+    ok = ok && @readable
+    choose_pedal "Mercury7"
+    ok = ok && @readable
+    choose_pedal "Ottobit Jr"
+    ok = ok && @readable
+
+    set_appearance "light"
+    choose_pedal "Hedra"
+    ok = ok && @readable
+    choose_pedal "Mercury7"
+    ok = ok && @readable
+    choose_pedal "Ottobit Jr"
+    ok = ok && @readable
+
+    set_console_mode "tokyo"
+    set_appearance "dark"
+    choose_pedal "Enzo"
+    ok = ok && @readable
+    choose_pedal "Mercury7"
+    ok = ok && @readable
+    choose_pedal "Ottobit Jr"
+    ok = ok && @readable
+    set_appearance "light"
+    choose_pedal "Hedra"
+    ok = ok && @readable
+    choose_pedal "Enzo"
+    ok = ok && @readable
+
+    set_console_mode "orbital"
+    set_appearance "dark"
+    choose_pedal "Mercury7"
+    ok = ok && @readable
+    choose_pedal "Hedra"
+    ok = ok && @readable
+    choose_pedal "Ottobit Jr"
+    ok = ok && @readable
+    set_appearance "light"
+    choose_pedal "Enzo"
+    ok = ok && @readable
+    choose_pedal "Ottobit Jr"
+    ok = ok && @readable
+    ok
+  end
+
+  # Every pedal shares the unified monochrome FUI faceplate and console ink across all console modes and appearances.
+  law :every_pedal_uses_unified_monochrome_faceplate do
+    ok = true
+    set_console_mode "bio"
+    set_appearance "dark"
+    choose_pedal "Enzo"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Hedra"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Polymoon"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Mercury7"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Ottobit Jr"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Mobius"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+
+    set_appearance "light"
+    choose_pedal "Enzo"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Hedra"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Polymoon"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Mercury7"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Ottobit Jr"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Mobius"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+
+    set_console_mode "tokyo"
+    set_appearance "dark"
+    choose_pedal "Enzo"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Hedra"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Polymoon"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Mercury7"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Ottobit Jr"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Mobius"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+
+    set_appearance "light"
+    choose_pedal "Enzo"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Hedra"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Polymoon"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Mercury7"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Ottobit Jr"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Mobius"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+
+    set_console_mode "orbital"
+    set_appearance "dark"
+    choose_pedal "Enzo"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Hedra"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Polymoon"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Mercury7"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Ottobit Jr"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Mobius"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+
+    set_appearance "light"
+    choose_pedal "Enzo"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Hedra"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Polymoon"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Mercury7"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Ottobit Jr"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    choose_pedal "Mobius"
+    ok = ok && @body == Palette.mono_body(@console_mode, @appearance) && @on_body == Palette.ink(@console_mode, @appearance) && @readable
+    ok
+  end
+
+  # NUX Loop Core Stereo MIDI channel steps 0..16 and slot 6 wires directly into the ML10X signal chain builder.
+  law :nux_channel_and_ml10x_loop_position do
+    start_ch = @nux_channel
+    nux_channel_down
+    down_ch = @nux_channel
+    nux_channel_up
+    nux_channel_up
+    up_ch = @nux_channel
+    ml10x_loop_set 6, "E RING"
+    add_macro
+    edit_macro "New macro"
+    has_nux_btn = @ml10x_loop_buttons.size == 6 &&
+                  @ml10x_loop_buttons[5].loop_id == "E RING" &&
+                  @ml10x_loop_buttons[5].label == "E RING: NUX"
+    macro_chain_toggle "E RING"
+    in_chain = @draft_chain.size == 1 &&
+               @draft_chain[0].loop_id == "E RING" &&
+               @draft_chain[0].label == "E RING: NUX"
+    start_ch == 7 && down_ch == 6 && up_ch == 8 &&
+      Morningstar.ml10x_loop_get(@ml10x_loops, 6) == "E RING" &&
+      has_nux_btn && in_chain
+  end
+
+  # Finalized CNC machined matte knobs maintain WCAG contrast across all 6 console_mode x appearance themes.
+  law :matte_knobs_read_across_all_modes do
+    set_console_mode "bio"
+    set_appearance "dark"
+    ok = contrast(@accent, @panel) >= 4.5 && contrast(@on_body, @panel) >= 4.5 && contrast(@border_strong, @panel) >= 3.0
+    set_appearance "light"
+    ok = ok && contrast(@accent, @panel) >= 4.5 && contrast(@on_body, @panel) >= 4.5 && contrast(@border_strong, @panel) >= 3.0
+
+    set_console_mode "tokyo"
+    set_appearance "dark"
+    ok = ok && contrast(@accent, @panel) >= 4.5 && contrast(@on_body, @panel) >= 4.5 && contrast(@border_strong, @panel) >= 3.0
+    set_appearance "light"
+    ok = ok && contrast(@accent, @panel) >= 4.5 && contrast(@on_body, @panel) >= 4.5 && contrast(@border_strong, @panel) >= 3.0
+
+    set_console_mode "orbital"
+    set_appearance "dark"
+    ok = ok && contrast(@accent, @panel) >= 4.5 && contrast(@on_body, @panel) >= 4.5 && contrast(@border_strong, @panel) >= 3.0
+    set_appearance "light"
+    ok = ok && contrast(@accent, @panel) >= 4.5 && contrast(@on_body, @panel) >= 4.5 && contrast(@border_strong, @panel) >= 3.0
+    ok
+  end
+
+  window :Macrocosm, title: "macrocosm", width: 1440, height: 980, maximized: true
+end
